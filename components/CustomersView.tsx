@@ -45,6 +45,9 @@ export function CustomersView() {
   const { list: tenants, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
   const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
   const rowSpend = (tenant: Tenant) => tenant.spend * rangeFactor;
+  const rowCapacity = (tenant: Tenant) => tenant.capacity * rangeFactor;
+  const capacityLabel = (pct: number) => (pct < 1 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`);
+  const capacityWidth = (pct: number) => `${Math.max(2, Math.min(100, pct))}%`;
   const [query, setQuery] = useState("");
   const [plan, setPlan] = useState<Tier | "all">("all");
   const [status, setStatus] = useState<AccountStatus | "all">("all");
@@ -117,7 +120,7 @@ export function CustomersView() {
   const exportCsv = () => {
     const rows = [
       ["account", "domain", "region", "tier", "volume_m", "period", "environment", "capacity_pct", "health_pct", "mrr_usd", "spend_window_usd", "status"],
-      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, rowVolume(t).toFixed(2), range, environment, t.capacity, t.health, t.spend, rowSpend(t), t.status]),
+      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, rowVolume(t).toFixed(2), range, environment, rowCapacity(t).toFixed(1), t.health, t.spend, rowSpend(t), t.status]),
     ];
     const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -261,9 +264,9 @@ export function CustomersView() {
                       <div className={styles.volCell}>
                         <span className="num">{rowVolume(tenant).toFixed(1)}M</span>
                         <div className="barTrack">
-                          <div className={`barFill ${tenant.capacity >= 85 ? "barFillBad" : tenant.capacity >= 70 ? "barFillWarn" : ""}`} style={{ width: `${tenant.capacity}%` }} />
+                          <div className={`barFill ${rowCapacity(tenant) >= 85 ? "barFillBad" : rowCapacity(tenant) >= 70 ? "barFillWarn" : ""}`} style={{ width: capacityWidth(rowCapacity(tenant)) }} />
                         </div>
-                        <span className={styles.capacity}>{tenant.capacity}%</span>
+                        <span className={styles.capacity} title={`${rowCapacity(tenant).toFixed(1)}% of monthly ingress commitment`}>{capacityLabel(rowCapacity(tenant))}</span>
                       </div>
                     </td>
                     <td>
@@ -323,10 +326,10 @@ export function CustomersView() {
               <div className={styles.cardMeter}>
                 <div className={styles.cardMeterTop}>
                   <span>Telemetry</span>
-                  <span className="num">{rowVolume(tenant).toFixed(1)}M · {tenant.capacity}%</span>
+                  <span className="num">{rowVolume(tenant).toFixed(1)}M · {capacityLabel(rowCapacity(tenant))}</span>
                 </div>
                 <div className="barTrack">
-                  <div className={`barFill ${tenant.capacity >= 85 ? "barFillBad" : tenant.capacity >= 70 ? "barFillWarn" : ""}`} style={{ width: `${tenant.capacity}%` }} />
+                  <div className={`barFill ${rowCapacity(tenant) >= 85 ? "barFillBad" : rowCapacity(tenant) >= 70 ? "barFillWarn" : ""}`} style={{ width: capacityWidth(rowCapacity(tenant)) }} />
                 </div>
               </div>
               <div className={styles.cardFoot}>
@@ -458,4 +461,5 @@ function UsageRow({ label, used, limit, unit, decimals = 0 }: { label: string; u
     </div>
   );
 }
+
 

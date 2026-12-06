@@ -346,6 +346,9 @@ function AccountsTable() {
   const rangeFactor = getRangeFactor(range, customRange);
   const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
   const rowSpend = (tenant: Tenant) => tenant.spend * rangeFactor;
+  const rowCapacity = (tenant: Tenant) => tenant.capacity * rangeFactor;
+  const capacityLabel = (pct: number) => (pct < 1 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`);
+  const capacityWidth = (pct: number) => `${Math.max(2, Math.min(100, pct))}%`;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("top");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "volume", dir: "desc" });
@@ -475,12 +478,17 @@ function AccountsTable() {
                   <div className={styles.volCell}>
                     <div className={styles.volTop}>
                       <strong className="num">{rowVolume(tenant).toFixed(1)}M reqs</strong>
-                      <span className={tenant.capacity >= 85 ? styles.volHot : undefined}>{tenant.capacity}%</span>
+                      <span
+                        className={rowCapacity(tenant) >= 85 ? styles.volHot : undefined}
+                        title={`${rowCapacity(tenant).toFixed(1)}% of monthly ingress commitment`}
+                      >
+                        {capacityLabel(rowCapacity(tenant))}
+                      </span>
                     </div>
                     <div className="barTrack">
                       <div
-                        className={`barFill ${tenant.capacity >= 85 ? "barFillBad" : tenant.capacity >= 70 ? "barFillWarn" : ""}`}
-                        style={{ width: `${tenant.capacity}%` }}
+                        className={`barFill ${rowCapacity(tenant) >= 85 ? "barFillBad" : rowCapacity(tenant) >= 70 ? "barFillWarn" : ""}`}
+                        style={{ width: capacityWidth(rowCapacity(tenant)) }}
                       />
                     </div>
                   </div>
