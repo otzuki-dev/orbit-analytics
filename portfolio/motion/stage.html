@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #060a12; }
+  body { font-family: "Geist", "Segoe UI", sans-serif; color: #f8fafc; -webkit-font-smoothing: antialiased; }
+  .stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #060a12; }
+  .glow-a { position: absolute; width: 1200px; height: 1000px; left: -260px; top: -340px; border-radius: 50%; background: radial-gradient(circle, rgba(129,140,248,.17), transparent 66%); }
+  .glow-b { position: absolute; width: 1100px; height: 900px; right: -320px; bottom: -360px; border-radius: 50%; background: radial-gradient(circle, rgba(78,222,163,.09), transparent 68%); }
+  .grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.075) 1px, transparent 1px); background-size: 30px 30px; opacity: .5; -webkit-mask-image: radial-gradient(ellipse 70% 70% at 48% 46%, #000 10%, transparent 78%); mask-image: radial-gradient(ellipse 70% 70% at 48% 46%, #000 10%, transparent 78%); }
+  .ring1 { position: absolute; left: 720px; top: 120px; width: 900px; height: 900px; border: 1px solid rgba(129,140,248,.1); border-radius: 50%; }
+  .ring2 { position: absolute; left: 830px; top: 220px; width: 700px; height: 700px; border: 1px solid rgba(255,255,255,.045); border-radius: 50%; }
+  .phone-glow { position: absolute; left: 90px; top: 30px; width: 640px; height: 1020px; border-radius: 50%; background: radial-gradient(ellipse, rgba(129,140,248,.16), rgba(129,140,248,.04) 46%, transparent 70%); filter: blur(6px); }
+  .vline { position: absolute; left: 700px; top: 170px; width: 1px; height: 740px; background: linear-gradient(180deg, transparent, rgba(129,140,248,.35), rgba(78,222,163,.2), transparent); }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .kicker { display: inline-flex; align-items: center; gap: 12px; font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 500; letter-spacing: .27em; text-transform: uppercase; color: #a5b4fc; }
+  .kicker::before { content: ""; width: 26px; height: 1px; background: #818cf8; box-shadow: 0 0 12px rgba(129,140,248,.8); }
+  .copy { position: absolute; left: 764px; top: 50%; transform: translateY(-50%); width: 930px; }
+  .copy h1 { margin-top: 26px; font-size: 82px; line-height: 1.01; font-weight: 600; letter-spacing: -.05em; color: #fff; }
+  .copy h1 span { background: linear-gradient(93deg, #bdc2ff 0%, #818cf8 40%, #4edea3 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .copy .lead { margin-top: 24px; max-width: 650px; font-family: "Hanken Grotesk", sans-serif; font-size: 21px; line-height: 1.5; color: #a9b5c9; }
+  .copy ul { list-style: none; margin-top: 44px; width: 620px; border-top: 1px solid rgba(255,255,255,.09); }
+  .copy li { display: flex; align-items: center; gap: 20px; padding: 16px 2px; border-bottom: 1px solid rgba(255,255,255,.09); font-size: 16px; color: #d6deef; }
+  .copy li b { font-family: "JetBrains Mono", monospace; font-size: 10px; font-weight: 500; letter-spacing: .16em; color: #818cf8; }
+  .copy li em { margin-left: auto; font-family: "JetBrains Mono", monospace; font-size: 9px; font-style: normal; letter-spacing: .18em; text-transform: uppercase; color: #64718a; }
+  .foot { position: absolute; left: 62px; bottom: 40px; font-family: "JetBrains Mono", monospace; font-size: 9px; letter-spacing: .22em; text-transform: uppercase; color: #5f6c84; }
+  .footright { position: absolute; right: 62px; bottom: 40px; font-family: "JetBrains Mono", monospace; font-size: 9px; letter-spacing: .22em; text-transform: uppercase; color: #5f6c84; text-align: right; }
+  .footright b { color: #aab4c8; font-weight: 500; }
+
+  .reel .copy { left: 48px; right: 48px; top: 74px; width: auto; transform: none; }
+  .reel .kicker { font-size: 11px; letter-spacing: .26em; }
+  .reel .copy h1 { margin-top: 16px; font-size: 46px; line-height: 1.05; letter-spacing: -.035em; }
+  .reel .copy .lead { margin-top: 12px; max-width: 900px; font-size: 17px; line-height: 1.45; color: #9fabc0; }
+  .reel .count { position: absolute; right: 48px; top: 78px; font-family: "JetBrains Mono", monospace; font-size: 10px; letter-spacing: .2em; color: #6b7790; }
+  .reel .count b { color: #c7cede; font-weight: 500; }
+  .reel .phone-glow { left: 100px; top: 210px; width: 880px; height: 1720px; background: radial-gradient(ellipse, rgba(129,140,248,.18), rgba(129,140,248,.04) 45%, transparent 70%); }
+  .reel .brand { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font-family: "JetBrains Mono", monospace; font-size: 9px; letter-spacing: .24em; text-transform: uppercase; color: #5c6780; }
+  .reel .brand b { color: #98a4ba; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+  <div class="grid"></div>
+  <div class="ring1"></div>
+  <div class="ring2"></div>
+  <div class="phone-glow"></div>
+  <div class="vline"></div>
+  <div class="copy">
+    <p class="kicker" id="kicker">05 / Responsive</p>
+    <h1 id="title">Small screen.<br><span>Same orbit.</span></h1>
+    <p class="lead" id="sub">Every module adapts: off-canvas navigation, stacked KPI cards and touch-sized controls.</p>
+    <ul id="list">
+      <li><b>01</b> Off-canvas navigation <em>Mobile</em></li>
+      <li><b>02</b> Stacked KPI cards <em>Fluid</em></li>
+      <li><b>03</b> Touch-sized controls <em>44 px</em></li>
+    </ul>
+  </div>
+  <div class="count" id="count" hidden><b>01</b> / 03</div>
+  <div class="foot">ORBIT <span style="color:#818cf8">/</span> Responsive</div>
+  <div class="footright">Concept · Demo data · <b>OTZUKI</b></div>
+  <div class="brand" id="brand" hidden>ORBIT <span style="color:#818cf8">·</span> Concept by <b>OTZUKI</b> <span style="color:#818cf8">·</span> Demo data</div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const kind = q.get("kind") || "preview";
+  if (kind === "reel") {
+    document.getElementById("stage").classList.add("reel");
+    document.getElementById("list").hidden = true;
+    document.getElementById("brand").hidden = false;
+    const count = document.getElementById("count");
+    count.hidden = false;
+    count.innerHTML = `<b>${q.get("n") || "01"}</b> / 03`;
+    document.querySelector(".foot").hidden = true;
+    document.querySelector(".footright").hidden = true;
+  }
+  if (q.get("kicker")) document.getElementById("kicker").textContent = q.get("kicker");
+  if (q.get("title")) document.getElementById("title").innerHTML = q.get("title");
+  if (q.get("sub")) document.getElementById("sub").textContent = q.get("sub");
+</script>
+</body>
+</html>

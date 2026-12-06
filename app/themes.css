@@ -1,0 +1,140 @@
+/* ------------------------------------------------------------------ */
+/* ORBIT theme tokens                                                  */
+/* Every colour used by the UI resolves through this file.             */
+/* `executive` is the archive's executive_precision direction;         */
+/* `telemetry` is the earlier cyan-forward instrument direction.       */
+/* ------------------------------------------------------------------ */
+
+:root,
+[data-theme="executive"] {
+  color-scheme: dark;
+
+  --bg: #0c1322;
+  --bg-sidebar: #070e1d;
+  --surface: #141b2b;
+  --surface-2: #191f2f;
+  --surface-3: #232a3a;
+  --surface-4: #2e3545;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  --text: #dce2f7;
+  --text-2: #b6c0d6;
+  --muted: #94a3b8;
+  --text-strong: #ffffff;
+
+  --accent: #818cf8;
+  --accent-soft: #bdc2ff;
+  --accent-2: #6366f1;
+  --positive: #4edea3;
+  --positive-soft: #6ffbbe;
+  --negative: #ff5c72;
+  --negative-soft: #ff9aa6;
+  --warning: #f59e0b;
+  --warning-soft: #ffd28a;
+  --cyan: #00d2ff;
+  --on-accent: #101638;
+
+  --shadow-ink: #000000;
+  --glow: rgba(129, 140, 248, 0.22);
+  --focus: #bdc2ff;
+  --border-accent: rgba(129, 140, 248, 0.26);
+
+  --chart-1: #818cf8;
+  --chart-2: #4edea3;
+  --chart-3: #00d2ff;
+  --chart-4: #f59e0b;
+
+  --chart-grid: #2a3346;
+  --chart-axis: #6b7790;
+  --chart-baseline: #5a6683;
+  --chart-track: #1b2334;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  --select-chevron: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237b87a1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+[data-theme="telemetry"] {
+  color-scheme: dark;
+
+  --bg: #0a0d14;
+  --bg-sidebar: #0d121f;
+  --surface: #101524;
+  --surface-2: #161e31;
+  --surface-3: #1c263d;
+  --surface-4: #233050;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  --text: #f8fafc;
+  --text-2: #94a3b8;
+  --muted: #8b98ad;
+  --text-strong: #f8fafc;
+
+  --accent: #00d2ff;
+  --accent-soft: #7de9ff;
+  --accent-2: #6366f1;
+  --positive: #10b981;
+  --positive-soft: #34d399;
+  --negative: #f43f5e;
+  --negative-soft: #fb7185;
+  --warning: #f59e0b;
+  --warning-soft: #fbbf24;
+  --cyan: #00d2ff;
+  --on-accent: #04121a;
+
+  --shadow-ink: #000000;
+  --glow: rgba(0, 210, 255, 0.3);
+  --focus: #00d2ff;
+  --border-accent: rgba(0, 210, 255, 0.34);
+
+  --chart-1: #00d2ff;
+  --chart-2: #6366f1;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  --select-chevron: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b98ad' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Legacy names used by the views: kept as live aliases so component CSS
+   only ever references semantic tokens. */
+:root {
+  --sidebar: var(--bg-sidebar);
+  --panel: var(--surface);
+  --panel-2: var(--surface-2);
+  --panel-3: var(--surface-3);
+  --panel-4: var(--surface-4);
+  --text-dim: var(--text-2);
+  --outline: #7b87a1;
+  --primary: var(--accent);
+  --primary-soft: var(--accent-soft);
+  --mint: var(--positive);
+  --mint-soft: var(--positive-soft);
+  --rose: var(--negative);
+  --amber: var(--warning);
+
+  --r-xs: var(--radius-xs);
+  --r-sm: var(--radius-sm);
+  --r-md: var(--radius-md);
+  --r-lg: var(--radius-lg);
+  --r-xl: var(--radius-xl);
+
+  /* Fixed archive swatches for the theme picker (do not follow active theme). */
+  --swatch-exec-1: #818cf8;
+  --swatch-exec-2: #4edea3;
+  --swatch-exec-3: #232a3a;
+  --swatch-tel-1: #00d2ff;
+  --swatch-tel-2: #6366f1;
+  --swatch-tel-3: #1c263d;
+}

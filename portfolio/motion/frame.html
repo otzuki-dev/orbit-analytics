@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  svg { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<svg id="frame" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+  const q = new URLSearchParams(location.search);
+  const kind = q.get("kind") || "preview";
+  const P = kind === "reel"
+    ? { W: 1080, H: 1920, ox: 160, oy: 266, ow: 760, oh: 1588, or: 76, sx: 184, sy: 290, sw: 712, sh: 1540, ir: 56, pad: 24 }
+    : { W: 1920, H: 1080, ox: 170, oy: 72, ow: 454, oh: 936, or: 64, sx: 190, sy: 92, sw: 414, sh: 896, ir: 48, pad: 20 };
+  const { W, H, ox, oy, ow, oh, or, sx, sy, sw, sh, ir } = P;
+  const ix = sx + sw / 2 - (kind === "reel" ? 70 : 55);
+  const iy = sy + (kind === "reel" ? 16 : 12);
+  const iw = kind === "reel" ? 140 : 110;
+  const ih = kind === "reel" ? 38 : 30;
+  const glowW = kind === "reel" ? 700 : 300;
+  const glowH = kind === "reel" ? 500 : 240;
+  const gx = sx + sw / 2 - glowW / 2;
+  const gy = sy - glowH / 2 + 40;
+  const bx = kind === "reel" ? 150 : 164;
+  const b2x = kind === "reel" ? 930 : 630;
+  const btn = (x, y, w, h, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#202839" stroke="rgba(255,255,255,.10)" stroke-width="1"/>`;
+  document.getElementById("frame").outerHTML = `
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3c465c"/>
+      <stop offset=".16" stop-color="#1b2233"/>
+      <stop offset=".52" stop-color="#0a0f1a"/>
+      <stop offset=".82" stop-color="#1a2231"/>
+      <stop offset="1" stop-color="#333d52"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="rgba(255,255,255,.045)"/>
+      <stop offset=".34" stop-color="rgba(255,255,255,.008)"/>
+      <stop offset=".7" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient>
+    <radialGradient id="outerglow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="rgba(129,140,248,.22)"/>
+      <stop offset="1" stop-color="rgba(129,140,248,0)"/>
+    </radialGradient>
+    <clipPath id="screenClip"><rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="${ir}"/></clipPath>
+    <mask id="ring">
+      <rect width="${W}" height="${H}" fill="#000"/>
+      <rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" rx="${or}" fill="#fff"/>
+      <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="${ir}" fill="#000"/>
+    </mask>
+  </defs>
+  ${btn(bx, oy + 190, kind === "reel" ? 8 : 6, kind === "reel" ? 86 : 54, 4)}
+  ${btn(bx, oy + 300, kind === "reel" ? 8 : 6, kind === "reel" ? 132 : 76, 4)}
+  ${btn(b2x, oy + 170, kind === "reel" ? 8 : 6, kind === "reel" ? 96 : 64, 4)}
+  ${btn(b2x, oy + 292, kind === "reel" ? 8 : 6, kind === "reel" ? 96 : 64, 4)}
+  ${btn(b2x, oy + 440, kind === "reel" ? 8 : 6, kind === "reel" ? 150 : 92, 4)}
+  <rect width="${W}" height="${H}" fill="url(#body)" mask="url(#ring)"/>
+  <rect x="${ox + .5}" y="${oy + .5}" width="${ow - 1}" height="${oh - 1}" rx="${or - .5}" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="1"/>
+  <rect x="${sx - .5}" y="${sy - .5}" width="${sw + 1}" height="${sh + 1}" rx="${ir + .5}" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="1"/>
+  <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="${ir}" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="3"/>
+  <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="url(#gloss)" clip-path="url(#screenClip)"/>
+  <rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="${ih / 2}" fill="#04060b"/>
+  <circle cx="${ix + iw - 22}" cy="${iy + ih / 2}" r="${kind === "reel" ? 5 : 4}" fill="#0e1626" stroke="rgba(129,140,248,.28)" stroke-width="1"/>
+</svg>`;
+</script>
+</body>
+</html>
+
