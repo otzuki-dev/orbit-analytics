@@ -44,6 +44,7 @@ export function CustomersView() {
   const rangeFactor = getRangeFactor(range, customRange);
   const { list: tenants, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
   const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
+  const rowSpend = (tenant: Tenant) => tenant.spend * rangeFactor;
   const [query, setQuery] = useState("");
   const [plan, setPlan] = useState<Tier | "all">("all");
   const [status, setStatus] = useState<AccountStatus | "all">("all");
@@ -90,6 +91,7 @@ export function CustomersView() {
         return a[sort.key].localeCompare(b[sort.key]) * dir;
       }
       if (sort.key === "volume") return (rowVolume(a) - rowVolume(b)) * dir;
+      if (sort.key === "spend") return (rowSpend(a) - rowSpend(b)) * dir;
       return (a[sort.key] - b[sort.key]) * dir;
     });
     return list;
@@ -114,8 +116,8 @@ export function CustomersView() {
 
   const exportCsv = () => {
     const rows = [
-      ["account", "domain", "region", "tier", "volume_m", "period", "environment", "capacity_pct", "health_pct", "mrr_usd", "status"],
-      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, rowVolume(t).toFixed(2), range, environment, t.capacity, t.health, t.spend, t.status]),
+      ["account", "domain", "region", "tier", "volume_m", "period", "environment", "capacity_pct", "health_pct", "mrr_usd", "spend_window_usd", "status"],
+      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, rowVolume(t).toFixed(2), range, environment, t.capacity, t.health, t.spend, rowSpend(t), t.status]),
     ];
     const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -233,7 +235,7 @@ export function CustomersView() {
                     <button type="button" onClick={() => toggleSort("health")}>Health <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col" className="right" aria-sort={ariaSort("spend")}>
-                    <button type="button" onClick={() => toggleSort("spend")}>MRR <Icon name="sort" size={10} /></button>
+                    <button type="button" onClick={() => toggleSort("spend")}>Spend ({range}) <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col">Status</th>
                   <th scope="col" className="right"><span className="srOnly">Open</span></th>
@@ -270,7 +272,7 @@ export function CustomersView() {
                         {tenant.health.toFixed(1)}%
                       </span>
                     </td>
-                    <td className="right"><strong className="num" style={{ color: "var(--text-strong)" }}>{formatMoney(tenant.spend)}</strong></td>
+                    <td className="right"><strong className="num" style={{ color: "var(--text-strong)" }}>{formatMoney(rowSpend(tenant))}</strong></td>
                     <td><span className={`pill ${tenant.status === "Expanding" ? "pillIndigo" : tenant.status === "Healthy" ? "pillGood" : "pillBad"}`}>{tenant.status}</span></td>
                     <td className="right">
                       <button type="button" className="btn" onClick={() => setActiveId(tenant.id)} aria-label={`View details for ${tenant.name}`}>
@@ -456,3 +458,4 @@ function UsageRow({ label, used, limit, unit, decimals = 0 }: { label: string; u
     </div>
   );
 }
+

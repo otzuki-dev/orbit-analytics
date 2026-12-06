@@ -51,7 +51,7 @@ without a reload or losing context.
 
 | Module | What it shows |
 | --- | --- |
-| Executive Overview | MRR, active tenants, ingested events, net revenue retention, ARR distribution, anomaly stream |
+| Executive Overview | MRR, active tenants, ingested events, net revenue retention, revenue by tier, anomaly stream |
 | Analytics & Events | Event stream, activation funnel, payloads, volume by event |
 | Customers & Accounts | Tenant telemetry, health score, owners and contacts |
 | Ingestion Pipelines | Throughput, latency, ingestion stages, Kafka lag |

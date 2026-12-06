@@ -54,8 +54,10 @@ export function OverviewView() {
   const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
   const workspaceKpis = useMemo(() => getWorkspaceKpis(range, environment, customRange), [range, environment, customRange]);
   const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
+  const planRows = useMemo(() => planData.plans.map((plan) => ({ ...plan, amount: Math.round(plan.amount * getRangeFactor(range, customRange)) })), [planData, range, customRange]);
+  const planWindowTotal = planRows.reduce((sum, plan) => sum + plan.amount, 0);
   const stats = useMemo(() => getWorkspaceSystemStats(range, environment, customRange), [range, environment, customRange]);
-  const anomalyList = useMemo(() => getWorkspaceAnomalies(environment), [environment]);
+  const anomalyList = useMemo(() => getWorkspaceAnomalies(environment, range, customRange), [environment, range, customRange]);
   const openAnomalies = anomalyList.filter((item) => item.severity === "HIGH" || item.severity === "CRITICAL").length;
   const modeMeta = MODE_META[mode];
 
@@ -217,17 +219,17 @@ export function OverviewView() {
           <section className="card" aria-labelledby="plan-title">
             <div className={styles.planHead}>
               <div>
-                <h2 id="plan-title" className="cardTitle">ARR Plan Distribution</h2>
-                <p className="cardSub">Breakdown by current subscription tiers</p>
+                <h2 id="plan-title" className="cardTitle">Plan Revenue Distribution</h2>
+                <p className="cardSub">Revenue in the selected window by subscription tier</p>
               </div>
               <Link href="/billing" className="btnIcon" aria-label="Open billing plans">
                 <Icon name="more" size={16} />
               </Link>
             </div>
             <div className={styles.donutRow}>
-              <Donut segments={planData.distribution} centerValue={`$${(planData.mrr / 1000).toFixed(1)}k`} centerLabel="MRR Total" size={140} />
+              <Donut segments={planRows.map((plan) => ({ name: plan.name, value: plan.amount, color: plan.color }))} centerValue={planWindowTotal >= 1000 ? `$${(planWindowTotal / 1000).toFixed(1)}k` : formatMoney(planWindowTotal)} centerLabel="Window Total" size={140} />
               <div className={styles.planLegend}>
-                {planData.plans.map((plan) => (
+                {planRows.map((plan) => (
                   <div key={plan.name} className={styles.planRow}>
                     <div className={styles.planTop}>
                       <span>
@@ -343,6 +345,7 @@ function AccountsTable() {
   const environmentFactor = getEnvironment(environment).factor;
   const rangeFactor = getRangeFactor(range, customRange);
   const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
+  const rowSpend = (tenant: Tenant) => tenant.spend * rangeFactor;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("top");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "volume", dir: "desc" });
@@ -376,6 +379,7 @@ function AccountsTable() {
     return [...list].sort((a, b) => {
       if (sort.key === "name") return a.name.localeCompare(b.name) * dir;
       if (sort.key === "volume") return (rowVolume(a) - rowVolume(b)) * dir;
+      if (sort.key === "spend") return (rowSpend(a) - rowSpend(b)) * dir;
       return (a[sort.key] - b[sort.key]) * dir;
     });
   }, [accounts, query, tab, sort, rangeFactor, environmentFactor]);
@@ -446,7 +450,7 @@ function AccountsTable() {
                 <button type="button" onClick={() => onSort("health")}>Health Score <Icon name="sort" size={10} /></button>
               </th>
               <th scope="col" className="right" aria-sort={ariaSort("spend")}>
-                <button type="button" onClick={() => onSort("spend")}>Monthly Spend <Icon name="sort" size={10} /></button>
+                <button type="button" onClick={() => onSort("spend")}>Spend ({range}) <Icon name="sort" size={10} /></button>
               </th>
               <th scope="col" className="center">Status</th>
               <th scope="col" className="right">Action</th>
@@ -488,7 +492,7 @@ function AccountsTable() {
                   </span>
                 </td>
                 <td className="right">
-                  <strong className="num" style={{ color: "var(--text-strong)" }}>{formatMoney(tenant.spend)}</strong>
+                  <strong className="num" style={{ color: "var(--text-strong)" }}>{formatMoney(rowSpend(tenant))}</strong>
                   <span className={styles.perMo}>/mo</span>
                 </td>
                 <td className="center">
@@ -567,4 +571,7 @@ function AccountsTable() {
     </section>
   );
 }
+
+
+
 

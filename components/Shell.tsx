@@ -243,9 +243,9 @@ function CommandPalette({
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { environment, setEnvironment } = useWorkspace();
+  const { environment, setEnvironment, range, customRange } = useWorkspace();
   const environmentMeta = getEnvironment(environment);
-  const openAlerts = getWorkspaceAnomalies(environment).filter((item) => item.severity === "HIGH" || item.severity === "CRITICAL").length;
+  const openAlerts = getWorkspaceAnomalies(environment, range, customRange).filter((item) => item.severity === "HIGH" || item.severity === "CRITICAL").length;
   const tickerItems = getWorkspaceTicker(environment);
   const liveBase = getBaseThroughput(environment);
   const skipPaletteFocus = useRef(false);
@@ -666,4 +666,5 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
 

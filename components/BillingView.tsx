@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   getEnvironment,
   getRangeCaption,
+  getRangeFactor,
   getWorkspaceChannels,
   getWorkspaceInvoices,
   getWorkspacePlans,
@@ -52,18 +53,20 @@ export function BillingView() {
   }, [environment]);
 
   const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
+  const rangeFactor = getRangeFactor(range, customRange);
   const chart = useMemo(() => {
-    const billed = points.map((p) => Math.round(p.revenue * 1.06));
-    const collected = points.map((p, i) => Math.round(p.revenue * (0.88 + 0.05 * Math.sin(i))));
+    const targetBilled = Math.max(1, Math.round(planData.mrr * rangeFactor));
+    const rawBilled = points.map((p) => p.revenue * 1.06);
+    const rawCollected = points.map((p, i) => p.revenue * (0.88 + 0.05 * Math.sin(i)));
+    const rawBilledSum = Math.max(1, rawBilled.reduce((sum, value) => sum + value, 0));
+    const rawCollectedSum = Math.max(1, rawCollected.reduce((sum, value) => sum + value, 0));
+    const billed = rawBilled.map((value) => Math.max(1, Math.round((value * targetBilled) / rawBilledSum)));
+    const collected = rawCollected.map((value) => Math.max(1, Math.round((value * targetBilled * 0.88) / rawCollectedSum)));
     return { billed, collected, peak: Math.max(...billed) };
-  }, [points]);
-
-  const totals = useMemo(() => {
-    const paid = invoices.filter((i) => i.status === "Paid").reduce((sum, i) => sum + i.amount, 0);
-    const open = invoices.filter((i) => i.status === "Open").reduce((sum, i) => sum + i.amount, 0);
-    const overdue = invoices.filter((i) => i.status === "Overdue").reduce((sum, i) => sum + i.amount, 0);
-    return { paid, open, overdue, outstanding: open + overdue };
-  }, []);
+  }, [points, planData.mrr, rangeFactor]);
+  const windowBilled = chart.billed.reduce((sum, value) => sum + value, 0);
+  const windowCollected = chart.collected.reduce((sum, value) => sum + value, 0);
+  const windowNet = Math.max(0, windowBilled - windowCollected);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -162,9 +165,9 @@ export function BillingView() {
               <span className={styles.arr}>ARR run rate <strong className="num">{formatMoney(planData.arr)}</strong> · <span className={styles.arrDelta}>+{formatMoney(Math.round(12400 * environmentMeta.factor))} MoM</span></span>
             </div>
             <div className={styles.summaryMeta}>
-              <div><span className="eyebrow">Collected</span><strong className="num">{formatMoney(totals.paid)}</strong></div>
-              <div><span className="eyebrow">Outstanding</span><strong className={`num ${styles.outstanding}`}>{formatMoney(totals.outstanding)}</strong></div>
-              <div><span className="eyebrow">Overdue</span><strong className="num">{formatMoney(totals.overdue)}</strong></div>
+              <div><span className="eyebrow">Billed · {range}</span><strong className="num">{formatMoney(windowBilled)}</strong></div>
+              <div><span className="eyebrow">Collected · {range}</span><strong className="num">{formatMoney(windowCollected)}</strong></div>
+              <div><span className="eyebrow">Net · {range}</span><strong className={`num ${styles.outstanding}`}>{formatMoney(windowNet)}</strong></div>
             </div>
           </div>
 
@@ -502,6 +505,7 @@ export function BillingView() {
     </div>
   );
 }
+
 
 
 

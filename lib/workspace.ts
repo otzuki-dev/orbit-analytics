@@ -110,6 +110,28 @@ const RANGE_LOAD: Record<RangeKey, number> = {
   Custom: 1.04,
 };
 
+const NRR_OFFSET: Record<RangeKey, number> = {
+  "1H": -0.9,
+  "24H": -0.6,
+  "7D": -0.3,
+  "30D": 0,
+  Quarter: 0.5,
+  Custom: 0,
+};
+
+const RANGE_ACTIVITY: Record<RangeKey, number> = {
+  "1H": 0.24,
+  "24H": 0.48,
+  "7D": 0.74,
+  "30D": 1,
+  Quarter: 1,
+  Custom: 1,
+};
+
+function getRangeActivity(range: RangeKey, custom: CustomRange) {
+  return range === "Custom" ? clamp(getCustomDays(custom) / 30, 0.24, 1) : RANGE_ACTIVITY[range];
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -216,33 +238,36 @@ export function getWorkspaceKpis(
   const environment = getEnvironment(environmentKey);
   const points = getWorkspaceSeries(range, environmentKey, custom);
   const rangeFactor = getRangeFactor(range, custom);
+  const activity = getRangeActivity(range, custom);
   const mrr = Math.round(142850 * environment.factor);
   const arr = Math.round(1714200 * environment.factor);
-  const newMrr = Math.round(12400 * environment.factor);
+  const windowRevenue = Math.max(1, Math.round(mrr * rangeFactor));
+  const activeTenants = Math.max(1, Math.round(environment.tenantCount * activity));
+  const nrrWindow = Math.round((environment.nrr + (range === "Custom" ? (getCustomDays(custom) / 30 - 1) * 0.25 : NRR_OFFSET[range])) * 10) / 10;
   const totalEvents = Math.round(849_200_000 * rangeFactor * environment.factor);
-  const tenantRatio = environment.tenantCount / 1429;
+  const tenantRatio = activeTenants / 1429;
 
   return [
     {
       id: "mrr",
-      label: "Monthly Recurring Revenue",
-      value: mrr,
-      display: formatMoney(mrr),
+      label: "Recurring Revenue",
+      value: windowRevenue,
+      display: formatMoney(windowRevenue),
       delta: environment.mrrDelta,
-      deltaNote: `+${formatMoney(newMrr)} MoM`,
+      deltaNote: "selected window",
       accent: "mint",
-      footer: [["ARR Run Rate", formatMoney(arr)], ["Net new MRR", `+${formatMoney(newMrr)}`]],
+      footer: [["MRR run rate", formatMoney(mrr)], ["ARR run rate", formatMoney(arr)]],
       spark: points.map((point) => point.revenue),
     },
     {
       id: "tenants",
       label: "Active Enterprise Tenants",
-      value: environment.tenantCount,
-      display: environment.tenantCount.toLocaleString("en-US"),
-      delta: `+${environment.newTenants} wk`,
-      deltaNote: `${environment.retention}% retained`,
+      value: activeTenants,
+      display: activeTenants.toLocaleString("en-US"),
+      delta: `+${Math.max(1, Math.round(environment.newTenants * activity))}`,
+      deltaNote: "active in selected window",
       accent: "indigo",
-      footer: [["Retention Cohort", `${environment.retention}%`], ["Churned this week", `${environment.churn} accounts`]],
+      footer: [["Total tenants", environment.tenantCount.toLocaleString("en-US")], ["Retention", `${environment.retention}%`]],
       spark: kpis[1].spark.map((value) => Math.max(1, Math.round(value * tenantRatio))),
       bars: true,
     },
@@ -252,7 +277,7 @@ export function getWorkspaceKpis(
       value: totalEvents,
       display: formatCompact(totalEvents, 1),
       delta: environment.key === "production" ? "+18.2%" : environment.key === "staging" ? "+12.7%" : "+4.1%",
-      deltaNote: "vs. prior period",
+      deltaNote: "vs. prior window",
       accent: "indigo",
       footer: [["Throughput", `${formatCompact(28400 * environment.factor, 1)} req/s`], ["p99 latency", `${environment.p99}ms`]],
       spark: points.map((point) => point.volume),
@@ -260,13 +285,13 @@ export function getWorkspaceKpis(
     {
       id: "nrr",
       label: "Net Revenue Retention",
-      value: environment.nrr,
-      display: `${environment.nrr}%`,
+      value: nrrWindow,
+      display: `${nrrWindow}%`,
       delta: environment.nrrDelta,
-      deltaNote: environment.key === "production" ? "Top decile" : "Within target",
+      deltaNote: "vs. prior window",
       accent: "mint",
       footer: [["Tier-1 Expansion", `${environment.expansion}%`], ["Logo retention", `${environment.logoRetention}%`]],
-      spark: kpis[3].spark.map((value) => Math.max(1, Math.round((value * environment.nrr) / 118.4))),
+      spark: kpis[3].spark.map((value) => Math.max(1, Math.round((value * nrrWindow) / 118.4))),
     },
   ];
 }
@@ -297,18 +322,22 @@ export function getWorkspaceSystemStats(
   const environment = getEnvironment(environmentKey);
   const points = getWorkspaceSeries(range, environmentKey, custom);
   const peak = Math.max(...points.map((point) => point.volume));
+  const latencyOffset = range === "1H" ? 1.2 : range === "24H" ? 0.6 : range === "7D" ? 0.2 : range === "Quarter" ? -0.4 : range === "Custom" ? 0.1 : 0;
+  const errorMultiplier = range === "1H" ? 1.45 : range === "24H" ? 1.2 : range === "7D" ? 1.06 : range === "Quarter" ? 0.94 : range === "Custom" ? 1.02 : 1;
+  const latency = Math.round((environment.p95 + latencyOffset) * 10) / 10;
+  const errorRate = Math.round(environment.errorRate * errorMultiplier * 1000) / 1000;
   return [
     {
       label: "Global Peak Ingest", value: formatCompact(peak, 1), unit: "req/s",
       note: environment.key === "production" ? "100% capacity clear" : `${environment.key === "staging" ? 38 : 72}% headroom`, tone: "mint",
     },
     {
-      label: "Average Edge Latency", value: `${environment.p95}`, unit: "ms",
-      note: `${(environment.p95 + 2.4).toFixed(1)}ms SLO budget`, tone: "mint",
+      label: "Average Edge Latency", value: `${latency}`, unit: "ms",
+      note: `${(latency + 2.4).toFixed(1)}ms SLO budget`, tone: "mint",
     },
     {
-      label: "Edge Ingestion Error Rate", value: `${environment.errorRate}`, unit: "%",
-      note: `${(100 - environment.errorRate).toFixed(3)}% success`, tone: "mint",
+      label: "Edge Ingestion Error Rate", value: `${errorRate}`, unit: "%",
+      note: `${(100 - errorRate).toFixed(3)}% success`, tone: "mint",
     },
   ];
 }
@@ -343,13 +372,28 @@ export function getWorkspaceTenants(environmentKey: EnvironmentKey) {
   return { list, total: environment.tenantCount };
 }
 
-export function getWorkspaceAnomalies(environmentKey: EnvironmentKey): Anomaly[] {
+function anomalyMinutes(time: string) {
+  if (time.endsWith("m ago")) return Number.parseInt(time, 10);
+  if (time.endsWith("h ago")) return Number.parseInt(time, 10) * 60;
+  if (time.endsWith("d ago")) return Number.parseInt(time, 10) * 1440;
+  return 0;
+}
+
+export function getWorkspaceAnomalies(
+  environmentKey: EnvironmentKey,
+  range: RangeKey = "30D",
+  custom: CustomRange = DEFAULT_CUSTOM_RANGE,
+): Anomaly[] {
   const environment = getEnvironment(environmentKey);
-  if (environment.key === "production") return anomalies;
+  const windowMinutes = range === "Custom"
+    ? getCustomDays(custom) * 1440
+    : { "1H": 60, "24H": 1440, "7D": 10080, "30D": 43200, Quarter: 129600, Custom: 43200 }[range];
+  const scoped = anomalies.filter((item) => anomalyMinutes(item.time) <= windowMinutes);
+  if (environment.key === "production") return scoped;
   if (environment.key === "staging") {
-    return anomalies.slice(0, 3).map((item) => ({ ...item, region: environment.region, detail: `${item.detail} Staging mirror.` }));
+    return scoped.filter((item) => item.id !== "an-4" && item.id !== "an-5").slice(0, 3).map((item) => ({ ...item, region: environment.region, detail: `${item.detail} Staging mirror.` }));
   }
-  return anomalies.slice(3, 5).map((item) => ({ ...item, region: environment.region, severity: "INFO", detail: `${item.detail} Sandbox replay.` }));
+  return scoped.filter((item) => item.severity === "INFO").slice(0, 2).map((item) => ({ ...item, region: environment.region, severity: "INFO", detail: `${item.detail} Sandbox replay.` }));
 }
 
 export function getWorkspaceEvents(environmentKey: EnvironmentKey): AnalyticsEvent[] {
@@ -455,4 +499,6 @@ export function getWorkspaceTicker(environmentKey: EnvironmentKey) {
     `0 critical incidents`,
   ];
 }
+
+
 

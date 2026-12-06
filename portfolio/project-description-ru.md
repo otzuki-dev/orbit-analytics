@@ -49,7 +49,7 @@ SaaS-команда смотрит на продукт через полдюжи
 
 | Модуль | Что показывает |
 | --- | --- |
-| Executive Overview | MRR, активные тенанты, события, net revenue retention, ARR-распределение, поток аномалий |
+| Executive Overview | MRR, активные тенанты, события, net revenue retention, распределение выручки по тарифам, поток аномалий |
 | Analytics & Events | Поток событий, воронка активации, payload'ы, объём по событиям |
 | Customers & Accounts | Телеметрия тенантов, health score, владельцы и контакты |
 | Ingestion Pipelines | Throughput, latency, стадии ingestion, Kafka lag |

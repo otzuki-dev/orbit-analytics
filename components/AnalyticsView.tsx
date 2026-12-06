@@ -63,6 +63,8 @@ export function AnalyticsView() {
   const environmentMeta = getEnvironment(environment);
   const rangeFactor = getRangeFactor(range, customRange);
   const factor = rangeFactor * environmentMeta.factor;
+  const p95Offset = range === "1H" ? 3 : range === "24H" ? 2 : range === "7D" ? 1 : range === "Quarter" ? -1 : range === "Custom" ? 0.5 : 0;
+  const windowP95 = Math.round(environmentMeta.p95 + p95Offset);
   const rangeCaption = getRangeCaption(range, customRange);
   const allEvents = useMemo(() => getWorkspaceEvents(environment), [environment]);
   const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
@@ -74,8 +76,12 @@ export function AnalyticsView() {
   }, [points]);
 
   const scaled = useMemo(
-    () => allEvents.map((e) => ({ ...e, scaledCount: Math.max(1, Math.round(e.count * rangeFactor)) })),
-    [allEvents, rangeFactor],
+    () => allEvents.map((e) => ({
+      ...e,
+      scaledCount: Math.max(1, Math.round(e.count * rangeFactor)),
+      p95: Math.round(e.p95 + p95Offset),
+    })),
+    [allEvents, rangeFactor, p95Offset],
   );
 
   const totalEvents = scaled.reduce((sum, e) => sum + e.scaledCount, 0);
@@ -158,8 +164,8 @@ export function AnalyticsView() {
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">p95 processing</span>
-          <strong className="num">{environmentMeta.p95} <small>ms</small></strong>
-          <span className={styles.statNote}><span className="pill pillGood">{(environmentMeta.p95 + 2.4).toFixed(1)}ms</span> SLO budget</span>
+          <strong className="num">{windowP95} <small>ms</small></strong>
+          <span className={styles.statNote}><span className="pill pillGood">SLO {environmentMeta.p95 + 8}ms</span></span>
         </div>
       </section>
 
@@ -417,4 +423,5 @@ function EventRow({
     </>
   );
 }
+
 

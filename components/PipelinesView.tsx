@@ -63,8 +63,9 @@ export function PipelinesView() {
     const errorRate = running.length ? running.reduce((sum, p) => sum + p.errorRate, 0) / running.length : 0;
     return { throughput, p95, errorRate, paused: pipelines.length - running.length };
   }, [pipelines, runOverrides, environment]);
+  const errorMultiplier = range === "1H" ? 1.45 : range === "24H" ? 1.2 : range === "7D" ? 1.06 : range === "Quarter" ? 0.94 : range === "Custom" ? 1.02 : 1;
   const windowP95 = Math.round(totals.p95 * (0.9 + load * 0.1));
-  const windowError = totals.errorRate * (0.9 + load * 0.1);
+  const windowError = totals.errorRate * errorMultiplier * (0.9 + load * 0.1);
 
   const filterOptions: { value: Filter; label: string }[] = [
     { value: "all", label: `All (${pipelines.length})` },
@@ -133,7 +134,9 @@ export function PipelinesView() {
           const status = statusOf(pipeline);
           const running = isRunning(pipeline);
           const trend = pipeline.trend.map((v) => Math.round(v * load));
-          const throughput = running ? pipeline.throughput : 0;
+          const throughput = running ? Math.round(pipeline.throughput * load) : 0;
+          const cardP95 = Math.round(pipeline.p95 * (0.9 + load * 0.1));
+          const cardError = pipeline.errorRate * errorMultiplier * (0.9 + load * 0.1);
           return (
             <article key={pipeline.id} className={`${styles.card} ${status === "degraded" ? styles.cardDegraded : ""} ${status === "paused" ? styles.cardPaused : ""}`}>
               <div className={styles.cardHead}>
@@ -156,11 +159,11 @@ export function PipelinesView() {
                 </div>
                 <div>
                   <span className="eyebrow">p95 latency</span>
-                  <strong className="num">{pipeline.p95}<small> ms</small></strong>
+                  <strong className="num">{cardP95}<small> ms</small></strong>
                 </div>
                 <div>
                   <span className="eyebrow">Error rate</span>
-                  <strong className={`num ${pipeline.errorRate > 0.2 ? styles.hot : ""}`}>{pipeline.errorRate.toFixed(3)}<small>%</small></strong>
+                  <strong className={`num ${cardError > 0.2 ? styles.hot : ""}`}>{cardError.toFixed(3)}<small>%</small></strong>
                 </div>
               </div>
 
@@ -217,20 +220,23 @@ export function PipelinesView() {
           </>
         }
       >
-        {active && <PipelineDetail pipeline={active} running={isRunning(active)} scaledTrend={active.trend.map((v) => Math.round(v * load))} />}
+        {active && <PipelineDetail pipeline={active} running={isRunning(active)} scaledTrend={active.trend.map((v) => Math.round(v * load))} load={load} errorMultiplier={errorMultiplier} />}
       </Drawer>
     </div>
   );
 }
 
-function PipelineDetail({ pipeline, running, scaledTrend }: { pipeline: Pipeline; running: boolean; scaledTrend: number[] }) {
+function PipelineDetail({ pipeline, running, scaledTrend, load, errorMultiplier }: { pipeline: Pipeline; running: boolean; scaledTrend: number[]; load: number; errorMultiplier: number }) {
   const totalLatency = pipeline.stages.reduce((sum, stage) => sum + stage.latency, 0);
+  const windowThroughput = Math.round(pipeline.throughput * load);
+  const windowP95 = Math.round(pipeline.p95 * (0.9 + load * 0.1));
+  const windowError = pipeline.errorRate * errorMultiplier * (0.9 + load * 0.1);
   return (
     <>
       <div className={styles.detailMetrics}>
-        <div><span className="eyebrow">Throughput</span><strong className="num">{running ? `${formatCompact(pipeline.throughput)} req/s` : "Paused"}</strong></div>
-        <div><span className="eyebrow">p95 latency</span><strong className="num">{pipeline.p95} ms</strong></div>
-        <div><span className="eyebrow">Error rate</span><strong className={`num ${pipeline.errorRate > 0.2 ? styles.hot : ""}`}>{pipeline.errorRate.toFixed(3)}%</strong></div>
+        <div><span className="eyebrow">Throughput</span><strong className="num">{running ? `${formatCompact(windowThroughput)} req/s` : "Paused"}</strong></div>
+        <div><span className="eyebrow">p95 latency</span><strong className="num">{windowP95} ms</strong></div>
+        <div><span className="eyebrow">Error rate</span><strong className={`num ${windowError > 0.2 ? styles.hot : ""}`}>{windowError.toFixed(3)}%</strong></div>
       </div>
 
       <div className={styles.detailSpark}>
@@ -282,5 +288,8 @@ function PipelineDetail({ pipeline, running, scaledTrend }: { pipeline: Pipeline
     </>
   );
 }
+
+
+
 
 
