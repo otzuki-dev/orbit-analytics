@@ -1,0 +1,125 @@
+.envSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.rangeCaption {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mobileEnv {
+  display: none;
+}
+
+.envSwitch:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+
+.envDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--positive);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--positive) 70%, transparent);
+}
+
+.envDot[data-tone="amber"] {
+  background: var(--warning);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--warning) 70%, transparent);
+}
+
+.envDot[data-tone="indigo"] {
+  background: var(--primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+.envLabel {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.envSelect {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  padding: 0;
+}
+
+.envSelect option {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.customGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.customGrid label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.customError {
+  margin-top: 12px;
+  color: var(--negative);
+  font-size: 12px;
+}
+
+.customHint {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1180px) {
+  .envLabel {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .envSwitch {
+    display: none;
+  }
+  .mobileEnv {
+    display: inline-flex;
+  }
+  .mobileEnv .envSwitch {
+    display: inline-flex;
+  }
+  .rangeCaption {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 520px) {
+  .customGrid {
+    grid-template-columns: 1fr;
+  }
+}

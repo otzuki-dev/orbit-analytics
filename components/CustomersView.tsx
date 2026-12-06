@@ -2,12 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { tenants, type AccountStatus, type Tenant, type Tier, totalTenants } from "@/lib/data";
+import { type AccountStatus, type Tenant, type Tier } from "@/lib/data";
+import {
+  getEnvironment,
+  getRangeCaption,
+  getRangeFactor,
+  getWorkspaceTenants,
+} from "@/lib/workspace";
 import { asset } from "@/lib/asset";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
 import { CopyButton, Drawer } from "@/components/ui";
+import { useWorkspace, WorkspaceControls } from "@/components/Workspace";
 import styles from "./Customers.module.css";
 
 type SortKey = "name" | "tier" | "region" | "volume" | "health" | "spend";
@@ -31,6 +38,12 @@ function healthTone(health: number) {
 }
 
 export function CustomersView() {
+  const { range, environment, customRange } = useWorkspace();
+  const environmentMeta = getEnvironment(environment);
+  const rangeCaption = getRangeCaption(range, customRange);
+  const rangeFactor = getRangeFactor(range, customRange);
+  const { list: tenants, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
+  const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
   const [query, setQuery] = useState("");
   const [plan, setPlan] = useState<Tier | "all">("all");
   const [status, setStatus] = useState<AccountStatus | "all">("all");
@@ -49,7 +62,7 @@ export function CustomersView() {
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, []);
+  }, [tenants]);
 
   const active = tenants.find((t) => t.id === activeId) ?? null;
 
@@ -76,10 +89,11 @@ export function CustomersView() {
       if (sort.key === "name" || sort.key === "tier" || sort.key === "region") {
         return a[sort.key].localeCompare(b[sort.key]) * dir;
       }
+      if (sort.key === "volume") return (rowVolume(a) - rowVolume(b)) * dir;
       return (a[sort.key] - b[sort.key]) * dir;
     });
     return list;
-  }, [query, plan, status, band, sort]);
+  }, [tenants, query, plan, status, band, sort, rangeFactor]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -100,14 +114,14 @@ export function CustomersView() {
 
   const exportCsv = () => {
     const rows = [
-      ["account", "domain", "region", "tier", "volume_m", "capacity_pct", "health_pct", "mrr_usd", "status"],
-      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, t.volume, t.capacity, t.health, t.spend, t.status]),
+      ["account", "domain", "region", "tier", "volume_m", "period", "environment", "capacity_pct", "health_pct", "mrr_usd", "status"],
+      ...filtered.map((t) => [t.name, t.domain, t.region, t.tier, rowVolume(t).toFixed(2), range, environment, t.capacity, t.health, t.spend, t.status]),
     ];
     const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "orbit-accounts.csv";
+    link.download = `orbit-accounts-${environment}-${range.toLowerCase()}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -122,10 +136,11 @@ export function CustomersView() {
     <div className={styles.page}>
       <PageHeader
         title="Customers & Accounts"
-        badge={`${totalTenants.toLocaleString("en-US")} tenants`}
+        badge={`${total.toLocaleString("en-US")} tenants`}
         badgeTone="indigo"
-        description="Enterprise accounts, committed telemetry volume, owner contacts and service health in one register."
+        description={`Enterprise accounts, committed telemetry volume, owner contacts and service health in the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
+        <WorkspaceControls />
         <div className={styles.viewToggle} role="group" aria-label="Account view">
           <button type="button" className={styles.viewBtn} aria-pressed={view === "list"} onClick={() => setView("list")} title="List view">
             <Icon name="activity" size={14} />
@@ -212,7 +227,7 @@ export function CustomersView() {
                     <button type="button" onClick={() => toggleSort("region")}>Region <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col" aria-sort={ariaSort("volume")}>
-                    <button type="button" onClick={() => toggleSort("volume")}>Telemetry (30D) <Icon name="sort" size={10} /></button>
+                    <button type="button" onClick={() => toggleSort("volume")}>Telemetry ({range}) <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col" aria-sort={ariaSort("health")}>
                     <button type="button" onClick={() => toggleSort("health")}>Health <Icon name="sort" size={10} /></button>
@@ -242,7 +257,7 @@ export function CustomersView() {
                     <td><span className={styles.region}><Icon name="globe" size={11} /> {tenant.region}</span></td>
                     <td>
                       <div className={styles.volCell}>
-                        <span className="num">{tenant.volume.toFixed(1)}M</span>
+                        <span className="num">{rowVolume(tenant).toFixed(1)}M</span>
                         <div className="barTrack">
                           <div className={`barFill ${tenant.capacity >= 85 ? "barFillBad" : tenant.capacity >= 70 ? "barFillWarn" : ""}`} style={{ width: `${tenant.capacity}%` }} />
                         </div>
@@ -272,7 +287,7 @@ export function CustomersView() {
           </div>
           <div className={styles.tableFoot}>
             <span>
-              Showing <strong>{visible.length}</strong> of <strong>{filtered.length}</strong> sampled · <strong>{totalTenants.toLocaleString("en-US")}</strong> total
+              Showing <strong>{visible.length}</strong> of <strong>{filtered.length}</strong> sampled · <strong>{total.toLocaleString("en-US")}</strong> total
             </span>
             <div className={styles.pager} role="group" aria-label="Account pages">
               <button type="button" className={styles.pageArrow} onClick={() => setPage(Math.max(0, safePage - 1))} disabled={safePage === 0} aria-label="Previous page">
@@ -306,7 +321,7 @@ export function CustomersView() {
               <div className={styles.cardMeter}>
                 <div className={styles.cardMeterTop}>
                   <span>Telemetry</span>
-                  <span className="num">{tenant.volume.toFixed(1)}M · {tenant.capacity}%</span>
+                  <span className="num">{rowVolume(tenant).toFixed(1)}M · {tenant.capacity}%</span>
                 </div>
                 <div className="barTrack">
                   <div className={`barFill ${tenant.capacity >= 85 ? "barFillBad" : tenant.capacity >= 70 ? "barFillWarn" : ""}`} style={{ width: `${tenant.capacity}%` }} />
@@ -337,13 +352,13 @@ export function CustomersView() {
           </>
         }
       >
-        {active && <CustomerDetail tenant={active} />}
+        {active && <CustomerDetail tenant={active} range={range} volume={rowVolume(active)} />}
       </Drawer>
     </div>
   );
 }
 
-function CustomerDetail({ tenant }: { tenant: Tenant }) {
+function CustomerDetail({ tenant, range, volume }: { tenant: Tenant; range: string; volume: number }) {
   return (
     <>
       <div className={styles.detailHero}>
@@ -366,7 +381,7 @@ function CustomerDetail({ tenant }: { tenant: Tenant }) {
 
       <div className={styles.detailStats}>
         <div><span className="eyebrow">MRR</span><strong className="num">{formatMoney(tenant.spend)}</strong></div>
-        <div><span className="eyebrow">Telemetry 30D</span><strong className="num">{tenant.volume.toFixed(1)}M</strong></div>
+        <div><span className="eyebrow">Telemetry {range}</span><strong className="num">{volume.toFixed(1)}M</strong></div>
         <div><span className="eyebrow">Customer since</span><strong>{tenant.since}</strong></div>
       </div>
 

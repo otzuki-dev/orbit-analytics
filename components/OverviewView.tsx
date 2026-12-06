@@ -4,25 +4,27 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  anomalies as allAnomalies,
-  getSeries,
-  invoices,
-  kpis,
-  planDistribution,
-  plans,
-  rangeCaption,
-  systemStats,
-  tenants,
-  totalTenants,
   type Anomaly,
-  type RangeKey,
   type Tenant,
 } from "@/lib/data";
+import {
+  getEnvironment,
+  getRangeCaption,
+  getRangeFactor,
+  getWorkspaceAnomalies,
+  getWorkspaceInvoices,
+  getWorkspaceKpis,
+  getWorkspacePlans,
+  getWorkspaceSeries,
+  getWorkspaceSystemStats,
+  getWorkspaceTenants,
+} from "@/lib/workspace";
 import { formatCompact, formatMoney } from "@/lib/format";
 import { AreaChart, BarSpark, Donut, Sparkline } from "@/components/Chart";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
-import { Modal, RangeTabs, Segmented, useCopy } from "@/components/ui";
+import { Modal, Segmented, useCopy } from "@/components/ui";
+import { useWorkspace, WorkspaceControls } from "@/components/Workspace";
 import styles from "./Overview.module.css";
 
 type Mode = "volume" | "compute" | "anomalies";
@@ -42,13 +44,19 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 export function OverviewView() {
-  const [range, setRange] = useState<RangeKey>("30D");
+  const { range, environment, customRange } = useWorkspace();
   const [mode, setMode] = useState<Mode>("volume");
-  const [environment, setEnvironment] = useState("Production (US-East & EU-Central)");
   const [exported, setExported] = useState(false);
   const [selectedAnomaly, setSelectedAnomaly] = useState<Anomaly | null>(null);
 
-  const points = useMemo(() => getSeries(range), [range]);
+  const environmentMeta = getEnvironment(environment);
+  const rangeCaption = getRangeCaption(range, customRange);
+  const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
+  const workspaceKpis = useMemo(() => getWorkspaceKpis(range, environment, customRange), [range, environment, customRange]);
+  const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
+  const stats = useMemo(() => getWorkspaceSystemStats(range, environment, customRange), [range, environment, customRange]);
+  const anomalyList = useMemo(() => getWorkspaceAnomalies(environment), [environment]);
+  const openAnomalies = anomalyList.filter((item) => item.severity === "HIGH" || item.severity === "CRITICAL").length;
   const modeMeta = MODE_META[mode];
 
   const chartData = useMemo(() => {
@@ -79,7 +87,7 @@ export function OverviewView() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `orbit-overview-${range.toLowerCase()}.csv`;
+    link.download = `orbit-overview-${environment}-${range.toLowerCase()}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -92,20 +100,10 @@ export function OverviewView() {
     <div className={styles.page}>
       <PageHeader
         title="Executive Overview"
-        badge="Live Cluster"
-        description="Real-time telemetry, revenue performance, and system throughput across all enterprise clusters."
+        badge={`${environmentMeta.short} cluster`}
+        description={`Real-time telemetry, revenue performance and system throughput across the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
-        <RangeTabs value={range} onChange={setRange} />
-        <label className={styles.envSelect}>
-          <span className="srOnly">Environment</span>
-          <span className={styles.envDot} aria-hidden="true" />
-          <select value={environment} onChange={(e) => setEnvironment(e.target.value)} className={styles.envInput}>
-            <option>Production (US-East &amp; EU-Central)</option>
-            <option>Staging (US-West)</option>
-            <option>Sandbox (EU-West)</option>
-          </select>
-          <Icon name="chevronDown" size={12} />
-        </label>
+        <WorkspaceControls />
         <button type="button" className="btn btnPrimary" onClick={exportCsv}>
           <Icon name="download" size={14} />
           <span aria-live="polite">{exported ? "Exported" : "Export Report"}</span>
@@ -114,7 +112,7 @@ export function OverviewView() {
 
       {/* KPI grid */}
       <section className={styles.kpiGrid} aria-label="Key performance indicators">
-        {kpis.map((kpi) => (
+        {workspaceKpis.map((kpi) => (
           <article key={kpi.id} className={`card ${styles.kpiCard}`}>
             <div className={styles.kpiTop}>
               <span className={`eyebrow ${styles.kpiLabel}`}>{kpi.label}</span>
@@ -195,12 +193,12 @@ export function OverviewView() {
               unit={modeMeta.unit}
               format={chartData.format}
               height={238}
-              ariaLabel={`Revenue and telemetry dynamics, ${rangeCaption[range]}`}
-              tooltipCaption={() => rangeCaption[range]}
+              ariaLabel={`Revenue and telemetry dynamics, ${rangeCaption}`}
+              tooltipCaption={() => rangeCaption}
             />
 
             <div className={styles.subStats}>
-              {systemStats.map((stat) => (
+              {stats.map((stat) => (
                 <div key={stat.label} className={styles.subStat}>
                   <span className="eyebrow">{stat.label}</span>
                   <strong className="num">
@@ -227,9 +225,9 @@ export function OverviewView() {
               </Link>
             </div>
             <div className={styles.donutRow}>
-              <Donut segments={planDistribution} centerValue="$142.8k" centerLabel="MRR Total" size={140} />
+              <Donut segments={planData.distribution} centerValue={`$${(planData.mrr / 1000).toFixed(1)}k`} centerLabel="MRR Total" size={140} />
               <div className={styles.planLegend}>
-                {plans.map((plan) => (
+                {planData.plans.map((plan) => (
                   <div key={plan.name} className={styles.planRow}>
                     <div className={styles.planTop}>
                       <span>
@@ -248,7 +246,7 @@ export function OverviewView() {
               </div>
             </div>
             <div className={styles.planFoot}>
-              <span>Enterprise ACV: <strong className="num">$38.4k/yr</strong></span>
+              <span>Enterprise ACV: <strong className="num">{formatMoney(planData.enterpriseAcv)}/yr</strong></span>
               <Link href="/billing" className="link">
                 Tier Config <Icon name="arrowRight" size={12} />
               </Link>
@@ -261,10 +259,10 @@ export function OverviewView() {
                 <Icon name="shield" size={15} />
                 Anomaly &amp; Security Stream
               </h2>
-              <span className="pill pillGood"><span className="dot" />All Systems Nominal</span>
+              <span className={`pill ${openAnomalies ? "pillWarn" : "pillGood"}`}><span className="dot" />{openAnomalies ? `${openAnomalies} open` : "All Systems Nominal"}</span>
             </div>
             <div className={styles.streamList}>
-              {allAnomalies.slice(0, 2).map((item) => (
+              {anomalyList.slice(0, 2).map((item) => (
                 <div key={item.id} className={styles.streamItem}>
                   <div className={styles.streamMain}>
                     <span className={item.severity === "HIGH" ? styles.sevHigh : item.severity === "WARN" ? styles.sevWarn : styles.sevInfo}>
@@ -339,6 +337,12 @@ const PAGE_SIZE = 5;
 
 function AccountsTable() {
   const router = useRouter();
+  const { range, environment, customRange } = useWorkspace();
+  const { list: accounts, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
+  const environmentInvoices = useMemo(() => getWorkspaceInvoices(environment), [environment]);
+  const environmentFactor = getEnvironment(environment).factor;
+  const rangeFactor = getRangeFactor(range, customRange);
+  const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("top");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "volume", dir: "desc" });
@@ -361,19 +365,20 @@ function AccountsTable() {
   }, [menuFor]);
 
   const rows = useMemo(() => {
-    let list = tenants.filter((t) => {
+    let list = accounts.filter((t) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
       return `${t.name} ${t.domain} ${t.region} ${t.owner.name}`.toLowerCase().includes(q);
     });
-    if (tab === "value") list = list.filter((t) => t.spend >= 8000);
+    if (tab === "value") list = list.filter((t) => t.spend >= 8000 * environmentFactor);
     if (tab === "health") list = list.filter((t) => t.health < 97);
     const dir = sort.dir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
       if (sort.key === "name") return a.name.localeCompare(b.name) * dir;
+      if (sort.key === "volume") return (rowVolume(a) - rowVolume(b)) * dir;
       return (a[sort.key] - b[sort.key]) * dir;
     });
-  }, [query, tab, sort]);
+  }, [accounts, query, tab, sort, rangeFactor, environmentFactor]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -387,7 +392,7 @@ function AccountsTable() {
   const ariaSort = (key: SortKey) =>
     sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
 
-  const invoiceFor = (tenant: Tenant) => invoices.find((inv) => inv.tenantId === tenant.id)?.id;
+  const invoiceFor = (tenant: Tenant) => environmentInvoices.find((inv) => inv.tenantId === tenant.id)?.id;
 
   return (
     <section className={`card ${styles.accountsCard}`} aria-labelledby="accounts-title">
@@ -421,7 +426,7 @@ function AccountsTable() {
             options={TABS}
           />
           <Link href="/customers" className="link">
-            All Accounts ({totalTenants.toLocaleString("en-US")}) <Icon name="arrowRight" size={12} />
+            All Accounts ({total.toLocaleString("en-US")}) <Icon name="arrowRight" size={12} />
           </Link>
         </div>
       </div>
@@ -435,7 +440,7 @@ function AccountsTable() {
               </th>
               <th scope="col">Tier Plan</th>
               <th scope="col" aria-sort={ariaSort("volume")}>
-                <button type="button" onClick={() => onSort("volume")}>Telemetry Vol (30D) <Icon name="sort" size={10} /></button>
+                <button type="button" onClick={() => onSort("volume")}>Telemetry Vol ({range}) <Icon name="sort" size={10} /></button>
               </th>
               <th scope="col" aria-sort={ariaSort("health")}>
                 <button type="button" onClick={() => onSort("health")}>Health Score <Icon name="sort" size={10} /></button>
@@ -465,7 +470,7 @@ function AccountsTable() {
                 <td>
                   <div className={styles.volCell}>
                     <div className={styles.volTop}>
-                      <strong className="num">{tenant.volume.toFixed(1)}M reqs</strong>
+                      <strong className="num">{rowVolume(tenant).toFixed(1)}M reqs</strong>
                       <span className={tenant.capacity >= 85 ? styles.volHot : undefined}>{tenant.capacity}%</span>
                     </div>
                     <div className="barTrack">
@@ -537,7 +542,7 @@ function AccountsTable() {
 
       <div className={styles.tableFoot}>
         <span>
-          Showing <strong>{visible.length}</strong> of <strong>{rows.length}</strong> sampled · <strong>{totalTenants.toLocaleString("en-US")}</strong> total tenants
+          Showing <strong>{visible.length}</strong> of <strong>{rows.length}</strong> sampled · <strong>{total.toLocaleString("en-US")}</strong> total tenants
         </span>
         <div className={styles.pager} role="group" aria-label="Account pagination">
           <button type="button" className={styles.pageArrow} onClick={() => setPage(Math.max(0, safePage - 1))} disabled={safePage === 0} aria-label="Previous page">
@@ -562,3 +567,4 @@ function AccountsTable() {
     </section>
   );
 }
+

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import Script from "next/script";
 import { Shell } from "@/components/Shell";
+import { WorkspaceProvider } from "@/components/Workspace";
 import "./globals.css";
 
 const siteUrl =
@@ -61,7 +62,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               "try{var t=localStorage.getItem('orbit.theme');if(t==='telemetry'||t==='executive'){document.documentElement.dataset.theme=t}}catch(e){}",
           }}
         />
-        <Shell>{children}</Shell>
+        <WorkspaceProvider>
+          <Shell>{children}</Shell>
+        </WorkspaceProvider>
       </body>
     </html>
   );

@@ -19,6 +19,7 @@ ORBIT — концепт executive-дашборда для multi-tenant SaaS о�
 - 7 модулей и 37 файлов исходников (~10 600 строк TS/TSX/CSS).
 - Все цифры в интерфейсе — сгенерированные демо-данные, а не реальные показатели.
 - Command palette с поиском по страницам, тенантам, событиям и инвойсам.
+- Переключатель среды (Production / Staging / Sandbox) и диапазоны 1H–Custom пересчитывают KPI, графики, таблицы и реестры; Custom открывает выбор дат, выбор сохраняется.
 - Живой тикер инфраструктуры, UTC-часы, пауза live-фида.
 - Сортировка, фильтры, пагинация, CSV-экспорт и скачивание счетов.
 - Две темы с сохранением выбора, профиль, тумблеры уведомлений.
@@ -49,6 +50,7 @@ Mobile was designed as a first-class scenario, not a stripped copy: off-canvas n
 
 - 7 modules across 37 source files (~10,600 lines of TS/TSX/CSS).
 - Command palette searching pages, tenants, events and invoices.
+- Environment switch (Production / Staging / Sandbox) and range tabs from 1H to Custom recompute KPIs, charts, tables and registries; Custom opens a date picker, and the choice persists.
 - Live infrastructure ticker, UTC clock, pausable live feed.
 - Sorting, filters, pagination, CSV export and invoice downloads.
 - Two persisted themes, profile form, notification toggles.

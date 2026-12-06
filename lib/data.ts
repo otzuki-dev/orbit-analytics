@@ -57,9 +57,9 @@ export const CURRENT_USER = {
 };
 
 export const WORKSPACES = [
-  { id: "ws-prod", name: "Orbit Labs", plan: "Enterprise Scale", region: "US-East" },
-  { id: "ws-eu", name: "Orbit EU", plan: "Scale Pro", region: "EU-Central" },
-  { id: "ws-sandbox", name: "Orbit Sandbox", plan: "Growth", region: "US-West" },
+  { id: "ws-prod", name: "Orbit Labs", plan: "Enterprise Scale", region: "US-East & EU-Central" },
+  { id: "ws-staging", name: "Orbit Staging", plan: "Scale Pro", region: "US-West" },
+  { id: "ws-sandbox", name: "Orbit Sandbox", plan: "Growth", region: "EU-West" },
 ];
 
 export type NavItem = { href: string; label: string; icon: string; badge?: string };

@@ -14,10 +14,11 @@ commercial product.
 
 **ORBIT** is a concept desk for the CTO/COO of a fictional SaaS platform. Revenue,
 event telemetry, tenant health, ingestion pipelines, security and billing meet in
-one interface. Seven modules, two complete themes, a command palette, working
-filters, sorting, pagination, CSV export and invoice downloads. It is built on
-Next.js 16 and React 19; the charts are hand-written SVG and the runtime
-dependencies are only `next`, `react` and `react-dom`.
+one interface. Seven modules, two complete themes, a command palette, an
+environment switch, live range tabs, filters, sorting, pagination, CSV export and
+invoice downloads. It is built on Next.js 16 and React 19; the charts are
+hand-written SVG and the runtime dependencies are only `next`, `react` and
+`react-dom`.
 
 **Stack:** Next.js 16.4 (App Router, Turbopack) · React 19.3 · TypeScript 5.7 · CSS Modules + design tokens · hand-built SVG
 **Role:** design, front-end, content — OTZUKI
@@ -64,6 +65,12 @@ touched what", Billing "what does it cost". Every module shares one sidebar, one
 search and one component set; jumping from the palette to a tenant or an invoice
 takes one query.
 
+**Data that follows the controls.** The topbar environment switch (Production /
+Staging / Sandbox) re-scopes the whole workspace: MRR, tenants, charts, invoice
+registry, pipelines and audit stream. The range tabs (1H / 24H / 7D / 30D /
+Quarter / Custom) recompute the series and window metrics; Custom opens a date
+range picker. Both choices persist between sessions.
+
 **Two themes.** Executive Precision is deep navy, indigo and mint positive.
 Telemetry Cyan is a colder cyan with higher contrast. Themes are a set of semantic
 tokens, not two sets of components; the choice persists in localStorage and is
@@ -82,6 +89,9 @@ horizontally scrollable tables with an edge affordance, touch targets of at leas
   `data-theme` on `<html>` switches the whole palette.
 - **Deterministic demo data.** `lib/data.ts` generates series, tenants, events and
   invoices from a seed: numbers stay stable between reloads.
+- **One state source.** `components/Workspace.tsx` keeps the range, environment
+  and custom dates in context and localStorage; every module reads and recomputes
+  from the same scoped data.
 - **Accessible.** Semantic landmarks, a skip link, focus trapping in overlays,
   `aria-live`, keyboard-accessible tooltips and `prefers-reduced-motion`.
 - **Responsive.** Dedicated layouts for phone, tablet and desktop, with no

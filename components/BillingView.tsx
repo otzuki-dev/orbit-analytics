@@ -1,25 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  arrTotal,
-  getSeries,
-  invoices as allInvoices,
-  mrrTotal,
-  planDistribution,
-  plans,
-  rangeCaption,
-  tenants,
-  usageMeters,
-  type Invoice,
-  type RangeKey,
-} from "@/lib/data";
+  getEnvironment,
+  getRangeCaption,
+  getWorkspaceChannels,
+  getWorkspaceInvoices,
+  getWorkspacePlans,
+  getWorkspaceSeries,
+  getWorkspaceTenants,
+  getWorkspaceUsage,
+} from "@/lib/workspace";
+import { type Invoice } from "@/lib/data";
 import { formatCompact, formatMoney } from "@/lib/format";
 import { AreaChart, Donut, Sparkline } from "@/components/Chart";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
-import { Modal, RangeTabs, Segmented } from "@/components/ui";
+import { Modal, Segmented } from "@/components/ui";
+import { useWorkspace, WorkspaceControls } from "@/components/Workspace";
 import styles from "./Billing.module.css";
 
 type StatusFilter = "all" | Invoice["status"];
@@ -32,14 +31,15 @@ const STATUS_TONE: Record<Invoice["status"], string> = {
   Void: "pillNeutral",
 };
 
-const CHANNELS = [
-  { id: "ach", name: "ACH transfer", share: 48, amount: 34200, count: 4, color: "var(--chart-1)" },
-  { id: "wire", name: "Wire", share: 31, amount: 22100, count: 3, color: "var(--chart-2)" },
-  { id: "card", name: "Corporate card", share: 21, amount: 14600, count: 5, color: "var(--chart-3)" },
-];
-
 export function BillingView() {
-  const [range, setRange] = useState<RangeKey>("30D");
+  const { range, environment, customRange } = useWorkspace();
+  const environmentMeta = getEnvironment(environment);
+  const rangeCaption = getRangeCaption(range, customRange);
+  const invoices = useMemo(() => getWorkspaceInvoices(environment), [environment]);
+  const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
+  const usage = useMemo(() => getWorkspaceUsage(environment), [environment]);
+  const channels = useMemo(() => getWorkspaceChannels(environment), [environment]);
+  const { list: workspaceTenants } = useMemo(() => getWorkspaceTenants(environment), [environment]);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -47,7 +47,11 @@ export function BillingView() {
   const [retried, setRetried] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const points = useMemo(() => getSeries(range), [range]);
+  useEffect(() => {
+    setRetried(false);
+  }, [environment]);
+
+  const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
   const chart = useMemo(() => {
     const billed = points.map((p) => Math.round(p.revenue * 1.06));
     const collected = points.map((p, i) => Math.round(p.revenue * (0.88 + 0.05 * Math.sin(i))));
@@ -55,15 +59,15 @@ export function BillingView() {
   }, [points]);
 
   const totals = useMemo(() => {
-    const paid = allInvoices.filter((i) => i.status === "Paid").reduce((sum, i) => sum + i.amount, 0);
-    const open = allInvoices.filter((i) => i.status === "Open").reduce((sum, i) => sum + i.amount, 0);
-    const overdue = allInvoices.filter((i) => i.status === "Overdue").reduce((sum, i) => sum + i.amount, 0);
+    const paid = invoices.filter((i) => i.status === "Paid").reduce((sum, i) => sum + i.amount, 0);
+    const open = invoices.filter((i) => i.status === "Open").reduce((sum, i) => sum + i.amount, 0);
+    const overdue = invoices.filter((i) => i.status === "Overdue").reduce((sum, i) => sum + i.amount, 0);
     return { paid, open, overdue, outstanding: open + overdue };
   }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allInvoices.filter(
+    return invoices.filter(
       (invoice) =>
         (status === "all" || invoice.status === status) &&
         (!q || `${invoice.id} ${invoice.tenant} ${invoice.period}`.toLowerCase().includes(q)),
@@ -128,16 +132,17 @@ export function BillingView() {
     announce("Statement exported as CSV.");
   };
 
-  const enterprise = tenants.filter((t) => t.tier === "Enterprise Scale");
+  const enterprise = workspaceTenants.filter((t) => t.tier === "Enterprise Scale");
+  const overdueCount = invoices.filter((invoice) => invoice.status === "Overdue").length;
 
   return (
     <div className={styles.page}>
       <PageHeader
         title="Billing, Usage & Invoices"
-        badge="Nov 2026 close"
-        description="Recurring revenue, committed consumption, collections and the invoice registry for every tenant."
+        badge={`${environmentMeta.short} · Nov close`}
+        description={`Recurring revenue, committed consumption, collections and the invoice registry for the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
-        <RangeTabs value={range} onChange={setRange} />
+        <WorkspaceControls />
         <button type="button" className="btn btnPrimary" onClick={exportStatement}>
           <Icon name="download" size={14} /> Export statement
         </button>
@@ -151,10 +156,10 @@ export function BillingView() {
             <div>
               <span className="eyebrow">Monthly recurring revenue</span>
               <div className={styles.mrrRow}>
-                <strong className="num">{formatMoney(mrrTotal)}</strong>
-                <span className="pill pillGood"><Icon name="arrowUpRight" size={11} />+9.5%</span>
+                <strong className="num">{formatMoney(planData.mrr)}</strong>
+                <span className="pill pillGood"><Icon name="arrowUpRight" size={11} />{environmentMeta.mrrDelta}</span>
               </div>
-              <span className={styles.arr}>ARR run rate <strong className="num">{formatMoney(arrTotal)}</strong> · <span className={styles.arrDelta}>+$12.4k MoM</span></span>
+              <span className={styles.arr}>ARR run rate <strong className="num">{formatMoney(planData.arr)}</strong> · <span className={styles.arrDelta}>+{formatMoney(Math.round(12400 * environmentMeta.factor))} MoM</span></span>
             </div>
             <div className={styles.summaryMeta}>
               <div><span className="eyebrow">Collected</span><strong className="num">{formatMoney(totals.paid)}</strong></div>
@@ -166,7 +171,7 @@ export function BillingView() {
           <div className={styles.chartLegend}>
             <span><span className={styles.dot} style={{ background: "var(--chart-1)" }} /> Billed revenue</span>
             <span><span className={styles.dot} style={{ background: "var(--chart-2)" }} /> Collected</span>
-            <span className={styles.chartMeta}>Peak {formatMoney(chart.peak)} · {rangeCaption[range]}</span>
+            <span className={styles.chartMeta}>Peak {formatMoney(chart.peak)} · {rangeCaption}</span>
           </div>
 
           <AreaChart
@@ -178,14 +183,14 @@ export function BillingView() {
             format={(n) => `$${formatCompact(n, 1)}`}
             unit=""
             height={196}
-            ariaLabel={`Billed revenue and collections, ${rangeCaption[range]}`}
+            ariaLabel={`Billed revenue and collections, ${rangeCaption}`}
             tooltipCaption={() => range}
           />
 
           <div className={styles.summaryFoot}>
-            <span>Net revenue retention <strong className="num">118.4%</strong></span>
-            <span>Avg. revenue per tenant <strong className="num">$99.96</strong></span>
-            <span>Dunning recovery <strong className="num">92.1%</strong></span>
+            <span>Net revenue retention <strong className="num">{environmentMeta.nrr}%</strong></span>
+            <span>Avg. revenue per tenant <strong className="num">{formatMoney(planData.mrr / Math.max(1, environmentMeta.tenantCount), 2)}</strong></span>
+            <span>Dunning recovery <strong className="num">{environmentMeta.key === "production" ? "92.1" : environmentMeta.key === "staging" ? "84.6" : "71.2"}%</strong></span>
           </div>
         </section>
 
@@ -198,9 +203,9 @@ export function BillingView() {
             <button type="button" className="btn" onClick={() => setTierOpen(true)}>Tier config</button>
           </div>
           <div className={styles.planBody}>
-            <Donut segments={planDistribution} centerValue="$142.8k" centerLabel="MRR Total" size={132} />
+            <Donut segments={planData.distribution} centerValue={`$${(planData.mrr / 1000).toFixed(1)}k`} centerLabel="MRR Total" size={132} />
             <div className={styles.planRows}>
-              {plans.map((plan) => (
+              {planData.plans.map((plan) => (
                 <div key={plan.name} className={styles.planRow}>
                   <div className={styles.planTop}>
                     <span><span className={styles.dot} style={{ background: plan.color }} />{plan.name}</span>
@@ -215,7 +220,7 @@ export function BillingView() {
             </div>
           </div>
           <div className={styles.planFoot}>
-            <span>Enterprise ACV <strong className="num">$38.4k/yr</strong></span>
+            <span>Enterprise ACV <strong className="num">{formatMoney(planData.enterpriseAcv)}/yr</strong></span>
             <Link href="/customers" className="link">View accounts <Icon name="arrowRight" size={12} /></Link>
           </div>
         </section>
@@ -231,7 +236,7 @@ export function BillingView() {
             <span className="chip chipIndigo mono">Nov 2026</span>
           </div>
           <div className={styles.usageGrid}>
-            {usageMeters.map((meter) => {
+            {usage.map((meter) => {
               const pct = Math.round((meter.used / meter.limit) * 100);
               return (
                 <div key={meter.id} className={styles.meter}>
@@ -267,7 +272,7 @@ export function BillingView() {
             <span className="pill pillGood"><span className="dot" />On track</span>
           </div>
           <div className={styles.channels}>
-            {CHANNELS.map((channel) => (
+            {channels.map((channel) => (
               <div key={channel.id} className={styles.channel}>
                 <div className={styles.channelTop}>
                   <span><span className={styles.dot} style={{ background: channel.color }} />{channel.name}</span>
@@ -289,11 +294,11 @@ export function BillingView() {
               className="btn"
               onClick={() => {
                 setRetried(true);
-                announce("Retry queued for 2 overdue invoices.");
+                announce(`Retry queued for ${overdueCount} overdue invoices.`);
               }}
-              disabled={retried}
+              disabled={retried || overdueCount === 0}
             >
-              <Icon name="refresh" size={12} /> {retried ? "Retry queued" : "Retry failed charges (2)"}
+              <Icon name="refresh" size={12} /> {retried ? "Retry queued" : `Retry failed charges (${overdueCount})`}
             </button>
             <Sparkline data={[18, 22, 20, 26, 24, 31, 29, 34, 38, 36, 41, 45]} color="var(--mint)" height={34} ariaLabel="Collections trend" />
           </div>
@@ -405,7 +410,7 @@ export function BillingView() {
             <h2 id="enterprise-title" className="cardTitle">Enterprise Billing Registry</h2>
             <p className="cardSub">Annual commitments, consumed telemetry and renewal dates for enterprise-scale accounts.</p>
           </div>
-          <span className="chip mono">7 contracts</span>
+          <span className="chip mono">{enterprise.length} contracts</span>
         </div>
         <div className="tableScroll">
           <table className="data">
@@ -481,7 +486,7 @@ export function BillingView() {
               <tr><th scope="col">Plan</th><th scope="col" className="right">MRR</th><th scope="col" className="right">Tenants</th><th scope="col" className="right">ACV</th></tr>
             </thead>
             <tbody>
-              {plans.map((plan) => (
+              {planData.plans.map((plan) => (
                 <tr key={plan.name}>
                   <td><span className={styles.dot} style={{ background: plan.color, display: "inline-block", marginRight: 6 }} />{plan.name}</td>
                   <td className="right num">{formatMoney(plan.amount)}</td>
@@ -497,3 +502,6 @@ export function BillingView() {
     </div>
   );
 }
+
+
+

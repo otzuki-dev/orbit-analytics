@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   accessPolicies,
-  apiKeys,
-  auditLog,
-  sessions as initialSessions,
   type ApiKey,
   type Severity,
 } from "@/lib/data";
+import {
+  getEnvironment,
+  getWorkspaceApiKeys,
+  getWorkspaceAuditLog,
+  getWorkspaceSessions,
+} from "@/lib/workspace";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
 import { Modal, Segmented, useCopy } from "@/components/ui";
+import { useWorkspace } from "@/components/Workspace";
 import styles from "./Security.module.css";
 
 type SeverityFilter = "all" | Severity;
@@ -24,7 +28,15 @@ const SEVERITY_TONE: Record<Severity, string> = {
 };
 
 export function SecurityView() {
-  const [sessions, setSessions] = useState(initialSessions);
+  const { environment } = useWorkspace();
+  const environmentMeta = getEnvironment(environment);
+  const workspaceAudit = useMemo(() => getWorkspaceAuditLog(environment), [environment]);
+  const workspaceKeys = useMemo(() => getWorkspaceApiKeys(environment), [environment]);
+  const [revokedSessions, setRevokedSessions] = useState<Record<string, Record<string, boolean>>>({});
+  const sessions = useMemo(
+    () => getWorkspaceSessions(environment).filter((session) => !revokedSessions[environment]?.[session.id]),
+    [environment, revokedSessions],
+  );
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [rotating, setRotating] = useState<ApiKey | null>(null);
   const [rotated, setRotated] = useState<Record<string, boolean>>({});
@@ -32,6 +44,11 @@ export function SecurityView() {
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const [auditQuery, setAuditQuery] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRevealed({});
+    setRotated({});
+  }, [environment]);
   const { copied, copy } = useCopy();
 
   const announce = (text: string) => {
@@ -39,19 +56,20 @@ export function SecurityView() {
     window.setTimeout(() => setMessage(null), 2800);
   };
 
-  const activeKeys = apiKeys.filter((key) => key.status === "active");
+  const activeKeys = workspaceKeys.filter((key) => key.status === "active");
+  const revokedKeys = workspaceKeys.filter((key) => key.status === "revoked").length;
   const auditRows = useMemo(() => {
     const q = auditQuery.trim().toLowerCase();
-    return auditLog.filter((entry) => {
+    return workspaceAudit.filter((entry) => {
       const matchesSeverity = severity === "all" || entry.severity === severity;
       const matchesQuery = !q || `${entry.title} ${entry.detail} ${entry.actor} ${entry.service}`.toLowerCase().includes(q);
       return matchesSeverity && matchesQuery;
     });
-  }, [severity, auditQuery]);
+  }, [workspaceAudit, severity, auditQuery]);
 
   const revokeSession = (id: string) => {
     const target = sessions.find((s) => s.id === id);
-    setSessions((current) => current.filter((s) => s.id !== id));
+    setRevokedSessions((current) => ({ ...current, [environment]: { ...(current[environment] ?? {}), [id]: true } }));
     announce(`Session ${id} revoked${target ? ` · ${target.device}` : ""}.`);
   };
 
@@ -88,8 +106,8 @@ export function SecurityView() {
   };
 
   const severityCounts = {
-    critical: auditLog.filter((e) => e.severity === "CRITICAL").length,
-    high: auditLog.filter((e) => e.severity === "HIGH").length,
+    critical: workspaceAudit.filter((e) => e.severity === "CRITICAL").length,
+    high: workspaceAudit.filter((e) => e.severity === "HIGH").length,
   };
 
   return (
@@ -98,7 +116,7 @@ export function SecurityView() {
         title="Security & Access Management"
         badge={`${severityCounts.critical + severityCounts.high} open events`}
         badgeTone="warn"
-        description="Session control, key lifecycle, policy enforcement and the immutable audit stream for the workspace."
+        description={`Session control, key lifecycle, policy enforcement and the immutable audit stream for the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
         <button type="button" className="btn" onClick={exportAudit}>
           <Icon name="download" size={14} /> Download audit log
@@ -111,12 +129,12 @@ export function SecurityView() {
         <div className={styles.stat}>
           <span className="eyebrow">Active sessions</span>
           <strong className="num">{sessions.length}</strong>
-          <span className={styles.statNote}>{sessions.filter((s) => s.trusted).length} trusted · 1 current</span>
+          <span className={styles.statNote}>{sessions.filter((s) => s.trusted).length} trusted · {sessions.filter((s) => s.current).length} current</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">Live API keys</span>
           <strong className="num">{activeKeys.length}</strong>
-          <span className={styles.statNote}>1 revoked · 90d rotation</span>
+          <span className={styles.statNote}>{revokedKeys} revoked · 90d rotation</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">MFA coverage</span>
@@ -125,7 +143,7 @@ export function SecurityView() {
         </div>
         <div className={styles.stat}>
           <span className={styles.statTop}><span className="eyebrow">Audit events (24h)</span><span className="liveDot" /></span>
-          <strong className="num">{auditLog.length}</strong>
+          <strong className="num">{workspaceAudit.length}</strong>
           <span className={styles.statNote}>0 unresolved critical</span>
         </div>
       </section>
@@ -150,7 +168,7 @@ export function SecurityView() {
                 </tr>
               </thead>
               <tbody>
-                {apiKeys.map((key) => (
+                {workspaceKeys.map((key) => (
                   <tr key={key.id}>
                     <td>
                       <div className={styles.keyCell}>
@@ -265,7 +283,7 @@ export function SecurityView() {
                 value={severity}
                 onChange={setSeverity}
                 options={[
-                  { value: "all", label: `All ${auditLog.length}` },
+                  { value: "all", label: `All ${workspaceAudit.length}` },
                   { value: "CRITICAL", label: "Critical" },
                   { value: "HIGH", label: "High" },
                   { value: "WARN", label: "Warn" },
@@ -300,7 +318,7 @@ export function SecurityView() {
             {auditRows.length === 0 && <li className={styles.noAudit}>No audit entries match this filter.</li>}
           </ul>
           <div className={styles.cardFoot}>
-            <span>Showing {auditRows.length} of {auditLog.length} entries · retained 400 days</span>
+            <span>Showing {auditRows.length} of {workspaceAudit.length} entries · retained 400 days</span>
             <span className="mono">log-sig · 9f27ac41bd07e9</span>
           </div>
         </section>
@@ -366,3 +384,7 @@ export function SecurityView() {
     </div>
   );
 }
+
+
+
+

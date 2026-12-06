@@ -14,6 +14,7 @@ Seven modules cover revenue, event telemetry, tenant health, ingestion pipelines
 
 - **7 modules** — Executive Overview, Analytics & Events, Customers & Accounts, Ingestion Pipelines, Security & Access, Billing & Invoices, Settings.
 - **Two themes** — *Executive Precision* (indigo) and *Telemetry Cyan*, switchable in Settings and persisted in `localStorage`.
+- **Workspace-aware demo data** — the topbar environment switch (Production / Staging / Sandbox) re-scopes KPIs, charts, accounts, invoices, pipelines and audit events. The range tabs (1H / 24H / 7D / 30D / Quarter / Custom) recompute the series and window metrics; Custom opens a date-range picker. Both choices persist.
 - **Working interactions** — command palette (`⌘K` / `Ctrl+K`), date-range tabs, search, filters, sortable tables, pagination, CSV/statement export, invoice downloads, drawer detail views, theme picker, notification toggles.
 - **Custom SVG charts** — area charts with keyboard-accessible tooltips, sparklines, bar sparks and donuts, all drawn from generated series.
 - **Responsive** — off-canvas navigation, stacked KPI cards, scrollable data tables, touch-sized controls and safe-area padding.

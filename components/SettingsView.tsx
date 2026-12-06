@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CURRENT_USER, WORKSPACES } from "@/lib/data";
 import { Icon } from "./Icons";
 import { PageHeader } from "./PageHeader";
+import { useWorkspace } from "./Workspace";
 import styles from "./Settings.module.css";
 
 type Theme = "executive" | "telemetry";
@@ -49,7 +50,8 @@ function store(key: string, value: string) {
 }
 
 export function SettingsView() {
-  const workspace = WORKSPACES[0];
+  const { environment } = useWorkspace();
+  const workspace = WORKSPACES[environment === "production" ? 0 : environment === "staging" ? 1 : 2];
   const [theme, setTheme] = useState<Theme>("executive");
   const [name, setName] = useState(CURRENT_USER.name);
   const [email, setEmail] = useState(CURRENT_USER.email);
@@ -73,6 +75,8 @@ export function SettingsView() {
     });
     setTimezone(readStored("orbit.timezone", "UTC"));
     setRefresh(readStored("orbit.refresh", "30"));
+    setName(readStored("orbit.profile.name", CURRENT_USER.name));
+    setEmail(readStored("orbit.profile.email", CURRENT_USER.email));
   }, []);
 
   const applyTheme = (next: Theme) => {
@@ -91,8 +95,11 @@ export function SettingsView() {
 
   const saveProfile = (event: FormEvent) => {
     event.preventDefault();
+    store("orbit.profile.name", name);
+    store("orbit.profile.email", email);
     store("orbit.timezone", timezone);
     store("orbit.refresh", refresh);
+    window.dispatchEvent(new CustomEvent("orbit-profile", { detail: { name, email } }));
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2200);
   };

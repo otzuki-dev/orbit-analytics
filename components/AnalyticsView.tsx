@@ -4,18 +4,23 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   eventFunnel,
-  events as allEvents,
-  getSeries,
-  rangeCaption,
   type AnalyticsEvent,
   type EventKind,
   type RangeKey,
 } from "@/lib/data";
+import {
+  getEnvironment,
+  getRangeCaption,
+  getRangeFactor,
+  getWorkspaceEvents,
+  getWorkspaceSeries,
+} from "@/lib/workspace";
 import { formatCompact, formatNumber, formatSigned } from "@/lib/format";
 import { AreaChart } from "@/components/Chart";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
-import { CopyButton, RangeTabs, Segmented, JsonView } from "@/components/ui";
+import { CopyButton, Segmented, JsonView } from "@/components/ui";
+import { useWorkspace, WorkspaceControls } from "@/components/Workspace";
 import styles from "./Analytics.module.css";
 
 const KIND_LABEL: Record<EventKind, string> = {
@@ -43,20 +48,11 @@ const KIND_OPTIONS: { value: "all" | EventKind; label: string }[] = [
   { value: "security", label: "Security" },
 ];
 
-const RANGE_FACTOR: Record<RangeKey, number> = {
-  "1H": 0.0021,
-  "24H": 0.041,
-  "7D": 0.31,
-  "30D": 1,
-  Quarter: 2.84,
-  Custom: 0.72,
-};
-
 type SortKey = "count" | "delta" | "p95" | "name";
 const PAGE_SIZE = 6;
 
 export function AnalyticsView() {
-  const [range, setRange] = useState<RangeKey>("30D");
+  const { range, environment, customRange } = useWorkspace();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | EventKind>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "count", dir: "desc" });
@@ -64,8 +60,12 @@ export function AnalyticsView() {
   const [page, setPage] = useState(0);
   const [exported, setExported] = useState(false);
 
-  const factor = RANGE_FACTOR[range];
-  const points = useMemo(() => getSeries(range), [range]);
+  const environmentMeta = getEnvironment(environment);
+  const rangeFactor = getRangeFactor(range, customRange);
+  const factor = rangeFactor * environmentMeta.factor;
+  const rangeCaption = getRangeCaption(range, customRange);
+  const allEvents = useMemo(() => getWorkspaceEvents(environment), [environment]);
+  const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
 
   const chart = useMemo(() => {
     const accepted = points.map((p) => Math.round(p.volume * 0.0064 * 10) / 10);
@@ -74,8 +74,8 @@ export function AnalyticsView() {
   }, [points]);
 
   const scaled = useMemo(
-    () => allEvents.map((e) => ({ ...e, scaledCount: Math.max(1, Math.round(e.count * factor)) })),
-    [factor],
+    () => allEvents.map((e) => ({ ...e, scaledCount: Math.max(1, Math.round(e.count * rangeFactor)) })),
+    [allEvents, rangeFactor],
   );
 
   const totalEvents = scaled.reduce((sum, e) => sum + e.scaledCount, 0);
@@ -114,7 +114,7 @@ export function AnalyticsView() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `orbit-events-${range.toLowerCase()}.csv`;
+    link.download = `orbit-events-${environment}-${range.toLowerCase()}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -127,10 +127,10 @@ export function AnalyticsView() {
     <div className={styles.page}>
       <PageHeader
         title="Analytics & Events Stream"
-        badge="Live Stream"
-        description="Every ingested event, its payload, cost and processing latency across the tenant fleet."
+        badge={`${environmentMeta.short} stream`}
+        description={`Every ingested event, its payload, cost and processing latency for the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
-        <RangeTabs value={range} onChange={setRange} />
+        <WorkspaceControls />
         <button type="button" className="btn" onClick={exportCsv}>
           <Icon name="download" size={14} />
           <span aria-live="polite">{exported ? "Exported" : "Export Events"}</span>
@@ -144,7 +144,7 @@ export function AnalyticsView() {
         <div className={styles.stat}>
           <span className="eyebrow">Events in window</span>
           <strong className="num">{formatCompact(totalEvents, 2)}</strong>
-          <span className={styles.statNote}>{rangeCaption[range]}</span>
+          <span className={styles.statNote}>{rangeCaption}</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">Unique actors</span>
@@ -158,8 +158,8 @@ export function AnalyticsView() {
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">p95 processing</span>
-          <strong className="num">18 <small>ms</small></strong>
-          <span className={styles.statNote}><span className="pill pillGood">−2.4ms</span> under SLA</span>
+          <strong className="num">{environmentMeta.p95} <small>ms</small></strong>
+          <span className={styles.statNote}><span className="pill pillGood">{(environmentMeta.p95 + 2.4).toFixed(1)}ms</span> SLO budget</span>
         </div>
       </section>
 
@@ -176,7 +176,7 @@ export function AnalyticsView() {
             <div className={styles.chartLegend}>
               <span><span className={styles.dot} style={{ background: "var(--chart-1)" }} /> Ingested events</span>
               <span><span className={styles.dot} style={{ background: "var(--chart-2)" }} /> Processed &amp; stored</span>
-              <span className={styles.chartMeta}>Peak {formatCompact(chart.peak, 1)}M · {rangeCaption[range]}</span>
+              <span className={styles.chartMeta}>Peak {formatCompact(chart.peak, 1)}M · {rangeCaption}</span>
             </div>
             <AreaChart
               labels={points.map((p) => p.label)}
@@ -187,8 +187,8 @@ export function AnalyticsView() {
               baseline={{ value: Math.round(chart.peak * 0.62), label: "Pipeline capacity" }}
               format={(n) => `${formatCompact(n, 1)}M`}
               height={230}
-              ariaLabel={`Event volume, ${rangeCaption[range]}`}
-              tooltipCaption={() => range}
+              ariaLabel={`Event volume, ${rangeCaption}`}
+              tooltipCaption={() => rangeCaption}
             />
             <div className={styles.typeGrid}>
               {topTypes.map((event) => (
@@ -208,7 +208,7 @@ export function AnalyticsView() {
           <div className={styles.cardHead}>
             <div>
               <h2 id="funnel-title" className="cardTitle">Activation Funnel</h2>
-              <p className="cardSub">Docs visit to paid conversion · {rangeCaption[range]}</p>
+              <p className="cardSub">Docs visit to paid conversion · {rangeCaption}</p>
             </div>
             <span className="pill pillGood"><span className="dot" />2.3% CVR</span>
           </div>
@@ -417,3 +417,4 @@ function EventRow({
     </>
   );
 }
+

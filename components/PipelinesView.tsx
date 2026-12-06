@@ -2,38 +2,38 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { pipelines, rangeCaption, type Pipeline, type RangeKey } from "@/lib/data";
+import {
+  getEnvironment,
+  getRangeCaption,
+  getRangeLoad,
+  getWorkspacePipelines,
+} from "@/lib/workspace";
+import { type Pipeline } from "@/lib/data";
 import { formatCompact } from "@/lib/format";
 import { Sparkline } from "@/components/Chart";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icons";
-import { CopyButton, Drawer, RangeTabs, Segmented } from "@/components/ui";
+import { CopyButton, Drawer, Segmented } from "@/components/ui";
+import { useWorkspace, WorkspaceControls } from "@/components/Workspace";
 import styles from "./Pipelines.module.css";
 
 type Filter = "all" | "healthy" | "degraded" | "paused";
 
-const RANGE_SCALE: Record<RangeKey, number> = {
-  "1H": 0.46,
-  "24H": 0.72,
-  "7D": 1,
-  "30D": 1.18,
-  Quarter: 1.42,
-  Custom: 1.08,
-};
-
 export function PipelinesView() {
-  const [range, setRange] = useState<RangeKey>("7D");
+  const { range, environment, customRange } = useWorkspace();
+  const environmentMeta = getEnvironment(environment);
+  const rangeCaption = getRangeCaption(range, customRange);
+  const load = getRangeLoad(range);
+  const pipelines = useMemo(() => getWorkspacePipelines(environment), [environment]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [runs, setRuns] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(pipelines.map((p) => [p.id, p.status !== "paused"])),
-  );
+  const [runOverrides, setRunOverrides] = useState<Record<string, Record<string, boolean>>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const active = pipelines.find((p) => p.id === activeId) ?? null;
-
-  const statusOf = (pipeline: Pipeline) => (!runs[pipeline.id] ? "paused" : pipeline.status === "degraded" ? "degraded" : "healthy");
+  const isRunning = (pipeline: Pipeline) => runOverrides[environment]?.[pipeline.id] ?? pipeline.status !== "paused";
+  const statusOf = (pipeline: Pipeline) => (!isRunning(pipeline) ? "paused" : pipeline.status === "degraded" ? "degraded" : "healthy");
 
   const announce = (text: string) => {
     setMessage(text);
@@ -41,8 +41,8 @@ export function PipelinesView() {
   };
 
   const toggleRun = (pipeline: Pipeline) => {
-    const next = !runs[pipeline.id];
-    setRuns((current) => ({ ...current, [pipeline.id]: next }));
+    const next = !isRunning(pipeline);
+    setRunOverrides((current) => ({ ...current, [environment]: { ...(current[environment] ?? {}), [pipeline.id]: next } }));
     announce(`${pipeline.name} ${next ? "resumed" : "paused"} by operator.`);
   };
 
@@ -54,15 +54,17 @@ export function PipelinesView() {
       const matchesQuery = !q || `${p.name} ${p.region} ${p.owner}`.toLowerCase().includes(q);
       return matchesFilter && matchesQuery;
     });
-  }, [filter, query, runs]);
+  }, [filter, query, pipelines, runOverrides, environment]);
 
   const totals = useMemo(() => {
-    const running = pipelines.filter((p) => runs[p.id]);
+    const running = pipelines.filter((p) => isRunning(p));
     const throughput = running.reduce((sum, p) => sum + p.throughput, 0);
     const p95 = running.length ? Math.round(running.reduce((sum, p) => sum + p.p95, 0) / running.length) : 0;
     const errorRate = running.length ? running.reduce((sum, p) => sum + p.errorRate, 0) / running.length : 0;
     return { throughput, p95, errorRate, paused: pipelines.length - running.length };
-  }, [runs]);
+  }, [pipelines, runOverrides, environment]);
+  const windowP95 = Math.round(totals.p95 * (0.9 + load * 0.1));
+  const windowError = totals.errorRate * (0.9 + load * 0.1);
 
   const filterOptions: { value: Filter; label: string }[] = [
     { value: "all", label: `All (${pipelines.length})` },
@@ -75,11 +77,11 @@ export function PipelinesView() {
     <div className={styles.page}>
       <PageHeader
         title="Telemetry & Ingestion Pipelines"
-        badge="2 degraded"
+        badge={`${environmentMeta.short} · ${pipelines.filter((p) => p.status === "degraded").length} degraded`}
         badgeTone="warn"
-        description="Stage-level throughput, latency and error budgets for every ingestion path into the warehouse."
+        description={`Stage-level throughput, latency and error budgets for every ingestion path in the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
-        <RangeTabs value={range} onChange={setRange} />
+        <WorkspaceControls />
         <Link href="/analytics" className="btn"><Icon name="activity" size={14} /> Event stream</Link>
       </PageHeader>
 
@@ -87,31 +89,31 @@ export function PipelinesView() {
 
       <section className={styles.statStrip} aria-label="Pipeline summary">
         <div className={styles.stat}>
-          <span className="eyebrow">Fleet throughput</span>
-          <strong className="num">{formatCompact(totals.throughput)} <small>req/s</small></strong>
+          <span className="eyebrow">Average throughput</span>
+          <strong className="num">{formatCompact(totals.throughput * load)} <small>req/s</small></strong>
           <span className={styles.statNote}><span className="liveDot" /> {pipelines.length - totals.paused} pipelines running</span>
         </div>
         <div className={styles.stat}>
-          <span className="eyebrow">Mean p95 latency</span>
-          <strong className="num">{totals.p95} <small>ms</small></strong>
-          <span className={styles.statNote}>SLO 80ms · within budget</span>
+          <span className="eyebrow">Window p95 latency</span>
+          <strong className="num">{windowP95} <small>ms</small></strong>
+          <span className={styles.statNote}>SLO 80ms · {windowP95 <= 80 ? "within budget" : "over budget"}</span>
         </div>
         <div className={styles.stat}>
-          <span className="eyebrow">Mean error rate</span>
-          <strong className="num">{totals.errorRate.toFixed(3)}<small>%</small></strong>
-          <span className={styles.statNote}>99.97% delivery success</span>
+          <span className="eyebrow">Window error rate</span>
+          <strong className="num">{windowError.toFixed(3)}<small>%</small></strong>
+          <span className={styles.statNote}>{(100 - windowError).toFixed(3)}% delivery success</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">Paused by operator</span>
           <strong className="num">{totals.paused}</strong>
-          <span className={styles.statNote}>{totals.paused ? "Warehouse compaction held" : "All schedulers active"}</span>
+          <span className={styles.statNote}>{totals.paused ? "Held by operator" : "All schedulers active"}</span>
         </div>
       </section>
 
       <section className={styles.toolbar} aria-label="Pipeline filters">
         <Segmented ariaLabel="Filter pipelines by status" value={filter} onChange={setFilter} options={filterOptions} />
         <div className={styles.toolsRight}>
-          <span className={styles.windowLabel}>{rangeCaption[range]}</span>
+          <span className={styles.windowLabel}>{rangeCaption}</span>
           <div className="searchWrap">
             <Icon name="search" size={13} />
             <input
@@ -129,8 +131,8 @@ export function PipelinesView() {
       <section className={styles.grid} aria-label="Ingestion pipelines">
         {list.map((pipeline) => {
           const status = statusOf(pipeline);
-          const running = runs[pipeline.id];
-          const trend = pipeline.trend.map((v) => Math.round(v * RANGE_SCALE[range]));
+          const running = isRunning(pipeline);
+          const trend = pipeline.trend.map((v) => Math.round(v * load));
           const throughput = running ? pipeline.throughput : 0;
           return (
             <article key={pipeline.id} className={`${styles.card} ${status === "degraded" ? styles.cardDegraded : ""} ${status === "paused" ? styles.cardPaused : ""}`}>
@@ -167,7 +169,7 @@ export function PipelinesView() {
                   data={trend}
                   color={status === "degraded" ? "var(--amber)" : status === "paused" ? "var(--muted)" : "var(--primary-soft)"}
                   height={44}
-                  ariaLabel={`${pipeline.name} throughput trend, ${rangeCaption[range]}`}
+                  ariaLabel={`${pipeline.name} throughput trend, ${rangeCaption}`}
                 />
               </div>
 
@@ -207,15 +209,15 @@ export function PipelinesView() {
             {active && <CopyButton value={active.id} label="Copy pipeline ID" />}
             <button type="button" className="btn" onClick={() => setActiveId(null)}>Close</button>
             {active && (
-              <button type="button" className={`btn ${runs[active.id] ? "btnDanger" : "btnPrimary"}`} onClick={() => toggleRun(active)} aria-pressed={!runs[active.id]}>
-                <Icon name={runs[active.id] ? "pause" : "play"} size={12} />
-                {runs[active.id] ? "Pause pipeline" : "Resume pipeline"}
+              <button type="button" className={`btn ${isRunning(active) ? "btnDanger" : "btnPrimary"}`} onClick={() => toggleRun(active)} aria-pressed={!isRunning(active)}>
+                <Icon name={isRunning(active) ? "pause" : "play"} size={12} />
+                {isRunning(active) ? "Pause pipeline" : "Resume pipeline"}
               </button>
             )}
           </>
         }
       >
-        {active && <PipelineDetail pipeline={active} running={runs[active.id]} scaledTrend={active.trend.map((v) => Math.round(v * RANGE_SCALE[range]))} />}
+        {active && <PipelineDetail pipeline={active} running={isRunning(active)} scaledTrend={active.trend.map((v) => Math.round(v * load))} />}
       </Drawer>
     </div>
   );
@@ -280,3 +282,5 @@ function PipelineDetail({ pipeline, running, scaledTrend }: { pipeline: Pipeline
     </>
   );
 }
+
+
