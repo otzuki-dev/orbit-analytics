@@ -42,7 +42,7 @@ export function CustomersView() {
   const environmentMeta = getEnvironment(environment);
   const rangeCaption = getRangeCaption(range, customRange);
   const rangeFactor = getRangeFactor(range, customRange);
-  const { list: tenants, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
+  const { list: tenants, total } = useMemo(() => getWorkspaceTenants(environment, range, customRange), [environment, range, customRange]);
   const rowVolume = (tenant: Tenant) => tenant.volume * rangeFactor;
   const rowSpend = (tenant: Tenant) => tenant.spend * rangeFactor;
   const rowCapacity = (tenant: Tenant) => tenant.capacity * rangeFactor;
@@ -141,7 +141,7 @@ export function CustomersView() {
     <div className={styles.page}>
       <PageHeader
         title="Customers & Accounts"
-        badge={`${total.toLocaleString("en-US")} tenants`}
+        badge={`${total.toLocaleString("en-US")} total tenants`}
         badgeTone="indigo"
         description={`Enterprise accounts, committed telemetry volume, owner contacts and service health in the ${environmentMeta.short.toLowerCase()} workspace (${environmentMeta.region}).`}
       >
@@ -235,7 +235,7 @@ export function CustomersView() {
                     <button type="button" onClick={() => toggleSort("volume")}>Telemetry ({range}) <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col" aria-sort={ariaSort("health")}>
-                    <button type="button" onClick={() => toggleSort("health")}>Health <Icon name="sort" size={10} /></button>
+                    <button type="button" onClick={() => toggleSort("health")}>Health ({range}) <Icon name="sort" size={10} /></button>
                   </th>
                   <th scope="col" className="right" aria-sort={ariaSort("spend")}>
                     <button type="button" onClick={() => toggleSort("spend")}>Spend ({range}) <Icon name="sort" size={10} /></button>
@@ -385,13 +385,13 @@ function CustomerDetail({ tenant, range, volume }: { tenant: Tenant; range: stri
       </div>
 
       <div className={styles.detailStats}>
-        <div><span className="eyebrow">MRR</span><strong className="num">{formatMoney(tenant.spend)}</strong></div>
+        <div><span className="eyebrow">MRR · monthly</span><strong className="num">{formatMoney(tenant.spend)}</strong></div>
         <div><span className="eyebrow">Telemetry {range}</span><strong className="num">{volume.toFixed(1)}M</strong></div>
         <div><span className="eyebrow">Customer since</span><strong>{tenant.since}</strong></div>
       </div>
 
       <section className={styles.detailSection}>
-        <h3>Usage vs. commitment</h3>
+        <h3>Current usage vs. commitment</h3>
         <UsageRow label="Ingest" used={tenant.usage.ingest} limit={tenant.usage.ingestLimit} unit="M reqs" />
         <UsageRow label="Compute" used={tenant.usage.compute} limit={tenant.usage.computeLimit} unit="CU" />
         <UsageRow label="Hot storage" used={tenant.usage.storage} limit={tenant.usage.storageLimit} unit="TB" decimals={1} />
@@ -461,5 +461,8 @@ function UsageRow({ label, used, limit, unit, decimals = 0 }: { label: string; u
     </div>
   );
 }
+
+
+
 
 

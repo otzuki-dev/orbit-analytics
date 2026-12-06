@@ -40,7 +40,7 @@ export function BillingView() {
   const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
   const usage = useMemo(() => getWorkspaceUsage(environment), [environment]);
   const channels = useMemo(() => getWorkspaceChannels(environment), [environment]);
-  const { list: workspaceTenants } = useMemo(() => getWorkspaceTenants(environment), [environment]);
+  const { list: workspaceTenants } = useMemo(() => getWorkspaceTenants(environment, range, customRange), [environment, range, customRange]);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -191,9 +191,9 @@ export function BillingView() {
           />
 
           <div className={styles.summaryFoot}>
-            <span>Net revenue retention <strong className="num">{environmentMeta.nrr}%</strong></span>
-            <span>Avg. revenue per tenant <strong className="num">{formatMoney(planData.mrr / Math.max(1, environmentMeta.tenantCount), 2)}</strong></span>
-            <span>Dunning recovery <strong className="num">{environmentMeta.key === "production" ? "92.1" : environmentMeta.key === "staging" ? "84.6" : "71.2"}%</strong></span>
+            <span>Net revenue retention · mo <strong className="num">{environmentMeta.nrr}%</strong></span>
+            <span>Avg. revenue / tenant · mo <strong className="num">{formatMoney(planData.mrr / Math.max(1, environmentMeta.tenantCount), 2)}</strong></span>
+            <span>Dunning recovery · mo <strong className="num">{environmentMeta.key === "production" ? "92.1" : environmentMeta.key === "staging" ? "84.6" : "71.2"}%</strong></span>
           </div>
         </section>
 
@@ -203,7 +203,10 @@ export function BillingView() {
               <h2 id="plans-title" className="cardTitle">Plan Distribution</h2>
               <p className="cardSub">MRR attributed by subscription tier</p>
             </div>
-            <button type="button" className="btn" onClick={() => setTierOpen(true)}>Tier config</button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span className="chip mono">Monthly</span>
+              <button type="button" className="btn" onClick={() => setTierOpen(true)}>Tier config</button>
+            </div>
           </div>
           <div className={styles.planBody}>
             <Donut segments={planData.distribution} centerValue={`$${(planData.mrr / 1000).toFixed(1)}k`} centerLabel="MRR Total" size={132} />
@@ -270,7 +273,7 @@ export function BillingView() {
           <div className={styles.cardHead}>
             <div>
               <h2 id="collections-title" className="cardTitle">Collection Channels</h2>
-              <p className="cardSub">Settled volume by payment rail</p>
+              <p className="cardSub">Settled volume by payment rail · current period</p>
             </div>
             <span className="pill pillGood"><span className="dot" />On track</span>
           </div>
@@ -312,7 +315,7 @@ export function BillingView() {
         <div className={styles.tableHead}>
           <div>
             <h2 id="invoices-title" className="cardTitle">Invoice Registry</h2>
-            <p className="cardSub">Issued invoices, settlement state and downloadable statements.</p>
+            <p className="cardSub">November 2026 · issued invoices, settlement state and downloadable statements.</p>
           </div>
           <div className={styles.tableTools}>
             <div className="searchWrap">
@@ -505,6 +508,9 @@ export function BillingView() {
     </div>
   );
 }
+
+
+
 
 
 

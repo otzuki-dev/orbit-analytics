@@ -290,7 +290,7 @@ export function getWorkspaceKpis(
       delta: environment.nrrDelta,
       deltaNote: "vs. prior window",
       accent: "mint",
-      footer: [["Tier-1 Expansion", `${environment.expansion}%`], ["Logo retention", `${environment.logoRetention}%`]],
+      footer: [["Tier-1 Expansion", `${(environment.expansion + (nrrWindow - environment.nrr) * 2).toFixed(1)}%`], ["Logo retention", `${(environment.logoRetention + (nrrWindow - environment.nrr)).toFixed(1)}%`]],
       spark: kpis[3].spark.map((value) => Math.max(1, Math.round((value * nrrWindow) / 118.4))),
     },
   ];
@@ -346,29 +346,53 @@ export function getWorkspaceSystemStats(
 /* Accounts / events / pipelines / billing / security                  */
 /* ------------------------------------------------------------------ */
 
-export function getWorkspaceTenants(environmentKey: EnvironmentKey) {
+function healthShift(id: string, range: RangeKey, custom: CustomRange) {
+  const seed = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const phase = range === "Custom" ? clamp(getCustomDays(custom) / 7, 1, 12) : ({ "1H": 1, "24H": 2, "7D": 3, "30D": 4, Quarter: 5 })[range];
+  const amplitude = range === "Custom" ? 0.08 : range === "1H" ? 0.12 : range === "24H" ? 0.1 : range === "7D" ? 0.08 : range === "Quarter" ? 0.08 : 0;
+  const offset = range === "Custom"
+    ? clamp((getCustomDays(custom) / 30 - 1) * 0.6, -0.9, 0.45)
+    : ({ "1H": -0.9, "24H": -0.5, "7D": -0.2, "30D": 0, Quarter: 0.3 })[range];
+  return offset + Math.sin(seed * 0.7 + phase) * amplitude;
+}
+
+export function getWorkspaceTenants(
+  environmentKey: EnvironmentKey,
+  range: RangeKey = "30D",
+  custom: CustomRange = DEFAULT_CUSTOM_RANGE,
+) {
   const environment = getEnvironment(environmentKey);
   const subset = environment.key === "production" ? tenants : tenants.slice(0, environment.key === "staging" ? 8 : 3);
-  const list = subset.map((tenant) => ({
-    ...tenant,
-    region: environment.key === "production" ? tenant.region : environment.region,
-    volume: Math.round(tenant.volume * environment.factor * 10) / 10,
-    capacity: environment.key === "production" ? tenant.capacity : Math.max(12, Math.round(tenant.capacity * 0.58)),
-    health: Math.max(88, Math.round((tenant.health - (environment.key === "staging" ? 1.1 : 2.4)) * 10) / 10),
-    spend: Math.max(1, Math.round(tenant.spend * environment.factor)),
-    status: environment.key === "production" ? tenant.status : "Healthy",
-    usage: {
-      ...tenant.usage,
-      ingest: Math.round(tenant.usage.ingest * environment.factor * 10) / 10,
-      ingestLimit: Math.max(1, Math.round(tenant.usage.ingestLimit * environment.factor)),
-      compute: Math.round(tenant.usage.compute * environment.factor),
-      computeLimit: Math.max(1, Math.round(tenant.usage.computeLimit * environment.factor)),
-      storage: Math.round(tenant.usage.storage * environment.factor * 10) / 10,
-      storageLimit: Math.max(1, Math.round(tenant.usage.storageLimit * environment.factor)),
-      seats: Math.max(1, Math.round(tenant.usage.seats * environment.factor)),
-      seatLimit: Math.max(1, Math.round(tenant.usage.seatLimit * environment.factor)),
-    },
-  }));
+  const list = subset.map((tenant) => {
+    const shift = healthShift(tenant.id, range, custom);
+    const envHealth = tenant.health - (environment.key === "staging" ? 1.1 : environment.key === "sandbox" ? 2.4 : 0);
+    return {
+      ...tenant,
+      region: environment.key === "production" ? tenant.region : environment.region,
+      volume: Math.round(tenant.volume * environment.factor * 10) / 10,
+      capacity: environment.key === "production" ? tenant.capacity : Math.max(12, Math.round(tenant.capacity * 0.58)),
+      health: Math.min(99.9, Math.max(88, Math.round((envHealth + shift) * 10) / 10)),
+      scores: {
+        latency: Math.min(100, Math.max(0, Math.round(tenant.scores.latency + shift * 0.7))),
+        errors: Math.min(100, Math.max(0, Math.round(tenant.scores.errors + shift * 0.7))),
+        saturation: Math.min(100, Math.max(0, Math.round(tenant.scores.saturation + shift * 0.7))),
+        support: Math.min(100, Math.max(0, Math.round(tenant.scores.support + shift * 0.7))),
+      },
+      spend: Math.max(1, Math.round(tenant.spend * environment.factor)),
+      status: environment.key === "production" ? tenant.status : "Healthy",
+      usage: {
+        ...tenant.usage,
+        ingest: Math.round(tenant.usage.ingest * environment.factor * 10) / 10,
+        ingestLimit: Math.max(1, Math.round(tenant.usage.ingestLimit * environment.factor)),
+        compute: Math.round(tenant.usage.compute * environment.factor),
+        computeLimit: Math.max(1, Math.round(tenant.usage.computeLimit * environment.factor)),
+        storage: Math.round(tenant.usage.storage * environment.factor * 10) / 10,
+        storageLimit: Math.max(1, Math.round(tenant.usage.storageLimit * environment.factor)),
+        seats: Math.max(1, Math.round(tenant.usage.seats * environment.factor)),
+        seatLimit: Math.max(1, Math.round(tenant.usage.seatLimit * environment.factor)),
+      },
+    };
+  });
   return { list, total: environment.tenantCount };
 }
 
@@ -499,6 +523,7 @@ export function getWorkspaceTicker(environmentKey: EnvironmentKey) {
     `0 critical incidents`,
   ];
 }
+
 
 
 

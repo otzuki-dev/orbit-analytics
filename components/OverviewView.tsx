@@ -340,7 +340,7 @@ const PAGE_SIZE = 5;
 function AccountsTable() {
   const router = useRouter();
   const { range, environment, customRange } = useWorkspace();
-  const { list: accounts, total } = useMemo(() => getWorkspaceTenants(environment), [environment]);
+  const { list: accounts, total } = useMemo(() => getWorkspaceTenants(environment, range, customRange), [environment, range, customRange]);
   const environmentInvoices = useMemo(() => getWorkspaceInvoices(environment), [environment]);
   const environmentFactor = getEnvironment(environment).factor;
   const rangeFactor = getRangeFactor(range, customRange);
@@ -450,7 +450,7 @@ function AccountsTable() {
                 <button type="button" onClick={() => onSort("volume")}>Telemetry Vol ({range}) <Icon name="sort" size={10} /></button>
               </th>
               <th scope="col" aria-sort={ariaSort("health")}>
-                <button type="button" onClick={() => onSort("health")}>Health Score <Icon name="sort" size={10} /></button>
+                <button type="button" onClick={() => onSort("health")}>Health ({range}) <Icon name="sort" size={10} /></button>
               </th>
               <th scope="col" className="right" aria-sort={ariaSort("spend")}>
                 <button type="button" onClick={() => onSort("spend")}>Spend ({range}) <Icon name="sort" size={10} /></button>
@@ -579,6 +579,8 @@ function AccountsTable() {
     </section>
   );
 }
+
+
 
 
 

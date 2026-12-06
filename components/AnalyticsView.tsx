@@ -65,6 +65,11 @@ export function AnalyticsView() {
   const factor = rangeFactor * environmentMeta.factor;
   const p95Offset = range === "1H" ? 3 : range === "24H" ? 2 : range === "7D" ? 1 : range === "Quarter" ? -1 : range === "Custom" ? 0.5 : 0;
   const windowP95 = Math.round(environmentMeta.p95 + p95Offset);
+  const deltaShift = (rangeFactor - 1) * 2.5;
+  const cvr = ({ "1H": 1.8, "24H": 2.0, "7D": 2.2, "30D": 2.3, Quarter: 2.6, Custom: 2.2 })[range];
+  const uniqueDelta = (6.4 + (rangeFactor - 1) * 0.8).toFixed(1);
+  const rejectedPct = (0.38 + (1 - rangeFactor) * 0.03).toFixed(2);
+  const funnelSteps = eventFunnel.map((step, index) => (index === eventFunnel.length - 1 ? { ...step, pct: cvr } : step));
   const rangeCaption = getRangeCaption(range, customRange);
   const allEvents = useMemo(() => getWorkspaceEvents(environment), [environment]);
   const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
@@ -79,9 +84,10 @@ export function AnalyticsView() {
     () => allEvents.map((e) => ({
       ...e,
       scaledCount: Math.max(1, Math.round(e.count * rangeFactor)),
+      delta: Math.round((e.delta + deltaShift) * 10) / 10,
       p95: Math.round(e.p95 + p95Offset),
     })),
-    [allEvents, rangeFactor, p95Offset],
+    [allEvents, rangeFactor, p95Offset, deltaShift],
   );
 
   const totalEvents = scaled.reduce((sum, e) => sum + e.scaledCount, 0);
@@ -155,12 +161,12 @@ export function AnalyticsView() {
         <div className={styles.stat}>
           <span className="eyebrow">Unique actors</span>
           <strong className="num">{formatCompact(184200 * factor + 4800, 1)}</strong>
-          <span className={styles.statNote}><span className="pill pillGood">+6.4%</span> vs prior window</span>
+          <span className={styles.statNote}><span className="pill pillGood">+{uniqueDelta}%</span> vs prior window</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">Rejected events</span>
-          <strong className="num">{formatCompact(totalEvents * 0.0038, 1)}</strong>
-          <span className={styles.statNote}>0.38% schema rejects</span>
+          <strong className="num">{formatCompact(totalEvents * (Number(rejectedPct) / 100), 1)}</strong>
+          <span className={styles.statNote}>{rejectedPct}% schema rejects</span>
         </div>
         <div className={styles.stat}>
           <span className="eyebrow">p95 processing</span>
@@ -216,12 +222,12 @@ export function AnalyticsView() {
               <h2 id="funnel-title" className="cardTitle">Activation Funnel</h2>
               <p className="cardSub">Docs visit to paid conversion · {rangeCaption}</p>
             </div>
-            <span className="pill pillGood"><span className="dot" />2.3% CVR</span>
+            <span className="pill pillGood"><span className="dot" />{cvr.toFixed(1)}% CVR</span>
           </div>
           <div className={styles.funnel}>
-            {eventFunnel.map((step, index) => {
+            {funnelSteps.map((step, index) => {
               const count = Math.max(1, Math.round(step.count * factor));
-              const previous = index === 0 ? step.count : eventFunnel[index - 1].count;
+              const previous = index === 0 ? step.count : funnelSteps[index - 1].count;
               const drop = index === 0 ? 0 : 100 - (step.count / previous) * 100;
               return (
                 <div key={step.label} className={styles.funnelStep}>
@@ -423,5 +429,7 @@ function EventRow({
     </>
   );
 }
+
+
 
 

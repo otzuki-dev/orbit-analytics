@@ -244,7 +244,7 @@ function PipelineDetail({ pipeline, running, scaledTrend, load, errorMultiplier 
       </div>
 
       <section className={styles.detailSection}>
-        <h3>Stages <span>total {totalLatency}ms</span></h3>
+        <h3>Stages <span>current profile · total {totalLatency}ms</span></h3>
         <ol className={styles.stageList}>
           {pipeline.stages.map((stage, index) => (
             <li key={stage.name} className={styles.stage}>
@@ -288,6 +288,7 @@ function PipelineDetail({ pipeline, running, scaledTrend, load, errorMultiplier 
     </>
   );
 }
+
 
 
 
