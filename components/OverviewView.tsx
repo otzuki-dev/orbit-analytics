@@ -14,7 +14,7 @@ import {
   getWorkspaceAnomalies,
   getWorkspaceInvoices,
   getWorkspaceKpis,
-  getWorkspacePlans,
+  getWorkspacePlanRevenue,
   getWorkspaceSeries,
   getWorkspaceSystemStats,
   getWorkspaceTenants,
@@ -53,9 +53,9 @@ export function OverviewView() {
   const rangeCaption = getRangeCaption(range, customRange);
   const points = useMemo(() => getWorkspaceSeries(range, environment, customRange), [range, environment, customRange]);
   const workspaceKpis = useMemo(() => getWorkspaceKpis(range, environment, customRange), [range, environment, customRange]);
-  const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
-  const planRows = useMemo(() => planData.plans.map((plan) => ({ ...plan, amount: Math.round(plan.amount * getRangeFactor(range, customRange)) })), [planData, range, customRange]);
-  const planWindowTotal = planRows.reduce((sum, plan) => sum + plan.amount, 0);
+  const planRevenue = useMemo(() => getWorkspacePlanRevenue(environment, range, customRange), [environment, range, customRange]);
+  const planRows = planRevenue.rows;
+  const planWindowTotal = planRevenue.total;
   const stats = useMemo(() => getWorkspaceSystemStats(range, environment, customRange), [range, environment, customRange]);
   const anomalyList = useMemo(() => getWorkspaceAnomalies(environment, range, customRange), [environment, range, customRange]);
   const openAnomalies = anomalyList.filter((item) => item.severity === "HIGH" || item.severity === "CRITICAL").length;
@@ -248,7 +248,7 @@ export function OverviewView() {
               </div>
             </div>
             <div className={styles.planFoot}>
-              <span>Enterprise ACV: <strong className="num">{formatMoney(planData.enterpriseAcv)}/yr</strong></span>
+              <span>Enterprise ACV: <strong className="num">{formatMoney(planRevenue.enterpriseAcv)}/yr</strong></span>
               <Link href="/billing" className="link">
                 Tier Config <Icon name="arrowRight" size={12} />
               </Link>
@@ -579,6 +579,7 @@ function AccountsTable() {
     </section>
   );
 }
+
 
 
 

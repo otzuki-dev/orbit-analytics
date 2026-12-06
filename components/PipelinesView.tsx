@@ -24,7 +24,7 @@ export function PipelinesView() {
   const environmentMeta = getEnvironment(environment);
   const rangeCaption = getRangeCaption(range, customRange);
   const load = getRangeLoad(range);
-  const pipelines = useMemo(() => getWorkspacePipelines(environment), [environment]);
+  const pipelines = useMemo(() => getWorkspacePipelines(environment, range, customRange), [environment, range, customRange]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [runOverrides, setRunOverrides] = useState<Record<string, Record<string, boolean>>>({});
@@ -133,7 +133,7 @@ export function PipelinesView() {
         {list.map((pipeline) => {
           const status = statusOf(pipeline);
           const running = isRunning(pipeline);
-          const trend = pipeline.trend.map((v) => Math.round(v * load));
+          const trend = pipeline.trend;
           const throughput = running ? Math.round(pipeline.throughput * load) : 0;
           const cardP95 = Math.round(pipeline.p95 * (0.9 + load * 0.1));
           const cardError = pipeline.errorRate * errorMultiplier * (0.9 + load * 0.1);
@@ -220,7 +220,7 @@ export function PipelinesView() {
           </>
         }
       >
-        {active && <PipelineDetail pipeline={active} running={isRunning(active)} scaledTrend={active.trend.map((v) => Math.round(v * load))} load={load} errorMultiplier={errorMultiplier} />}
+        {active && <PipelineDetail pipeline={active} running={isRunning(active)} scaledTrend={active.trend} load={load} errorMultiplier={errorMultiplier} />}
       </Drawer>
     </div>
   );
@@ -288,6 +288,7 @@ function PipelineDetail({ pipeline, running, scaledTrend, load, errorMultiplier 
     </>
   );
 }
+
 
 
 

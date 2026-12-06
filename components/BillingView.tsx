@@ -8,6 +8,7 @@ import {
   getRangeFactor,
   getWorkspaceChannels,
   getWorkspaceInvoices,
+  getWorkspacePlanRevenue,
   getWorkspacePlans,
   getWorkspaceSeries,
   getWorkspaceTenants,
@@ -38,6 +39,7 @@ export function BillingView() {
   const rangeCaption = getRangeCaption(range, customRange);
   const invoices = useMemo(() => getWorkspaceInvoices(environment), [environment]);
   const planData = useMemo(() => getWorkspacePlans(environment), [environment]);
+  const planRevenue = useMemo(() => getWorkspacePlanRevenue(environment, range, customRange), [environment, range, customRange]);
   const usage = useMemo(() => getWorkspaceUsage(environment), [environment]);
   const channels = useMemo(() => getWorkspaceChannels(environment), [environment]);
   const { list: workspaceTenants } = useMemo(() => getWorkspaceTenants(environment, range, customRange), [environment, range, customRange]);
@@ -200,18 +202,15 @@ export function BillingView() {
         <section className="card" aria-labelledby="plans-title">
           <div className={styles.cardHead}>
             <div>
-              <h2 id="plans-title" className="cardTitle">Plan Distribution</h2>
-              <p className="cardSub">MRR attributed by subscription tier</p>
+              <h2 id="plans-title" className="cardTitle">Plan Revenue Distribution</h2>
+              <p className="cardSub">Revenue in the selected window by subscription tier</p>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="chip mono">Monthly</span>
-              <button type="button" className="btn" onClick={() => setTierOpen(true)}>Tier config</button>
-            </div>
+            <button type="button" className="btn" onClick={() => setTierOpen(true)}>Tier config</button>
           </div>
           <div className={styles.planBody}>
-            <Donut segments={planData.distribution} centerValue={`$${(planData.mrr / 1000).toFixed(1)}k`} centerLabel="MRR Total" size={132} />
+            <Donut segments={planRevenue.distribution} centerValue={planRevenue.total >= 1000 ? `$${(planRevenue.total / 1000).toFixed(1)}k` : formatMoney(planRevenue.total)} centerLabel="Window Total" size={132} />
             <div className={styles.planRows}>
-              {planData.plans.map((plan) => (
+              {planRevenue.rows.map((plan) => (
                 <div key={plan.name} className={styles.planRow}>
                   <div className={styles.planTop}>
                     <span><span className={styles.dot} style={{ background: plan.color }} />{plan.name}</span>
@@ -220,7 +219,7 @@ export function BillingView() {
                   <div className="barTrack">
                     <div className="barFill" style={{ width: `${plan.pct}%`, background: plan.color }} />
                   </div>
-                  <span className={styles.planMeta}>{plan.tenants.toLocaleString("en-US")} tenants · {plan.pct}% of MRR</span>
+                  <span className={styles.planMeta}>{plan.tenants.toLocaleString("en-US")} tenants · {plan.pct}% of window</span>
                 </div>
               ))}
             </div>
@@ -306,7 +305,7 @@ export function BillingView() {
             >
               <Icon name="refresh" size={12} /> {retried ? "Retry queued" : `Retry failed charges (${overdueCount})`}
             </button>
-            <Sparkline data={[18, 22, 20, 26, 24, 31, 29, 34, 38, 36, 41, 45]} color="var(--mint)" height={34} ariaLabel="Collections trend" />
+            <Sparkline data={chart.collected} color="var(--mint)" height={34} ariaLabel="Collections trend" />
           </div>
         </section>
       </div>
@@ -508,6 +507,7 @@ export function BillingView() {
     </div>
   );
 }
+
 
 
 

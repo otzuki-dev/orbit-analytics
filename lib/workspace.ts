@@ -6,7 +6,6 @@ import {
   eventFunnel,
   getSeries,
   invoices,
-  kpis,
   pipelines,
   plans,
   sessions,
@@ -245,7 +244,6 @@ export function getWorkspaceKpis(
   const activeTenants = Math.max(1, Math.round(environment.tenantCount * activity));
   const nrrWindow = Math.round((environment.nrr + (range === "Custom" ? (getCustomDays(custom) / 30 - 1) * 0.25 : NRR_OFFSET[range])) * 10) / 10;
   const totalEvents = Math.round(849_200_000 * rangeFactor * environment.factor);
-  const tenantRatio = activeTenants / 1429;
 
   return [
     {
@@ -268,7 +266,7 @@ export function getWorkspaceKpis(
       deltaNote: "active in selected window",
       accent: "indigo",
       footer: [["Total tenants", environment.tenantCount.toLocaleString("en-US")], ["Retention", `${environment.retention}%`]],
-      spark: kpis[1].spark.map((value) => Math.max(1, Math.round(value * tenantRatio))),
+      spark: points.map((_, index) => Math.max(1, Math.round(activeTenants * (0.78 + 0.22 * (index / Math.max(1, points.length - 1))) + Math.sin(index * 1.4 + activity * 9) * activeTenants * 0.05))),
       bars: true,
     },
     {
@@ -291,7 +289,7 @@ export function getWorkspaceKpis(
       deltaNote: "vs. prior window",
       accent: "mint",
       footer: [["Tier-1 Expansion", `${(environment.expansion + (nrrWindow - environment.nrr) * 2).toFixed(1)}%`], ["Logo retention", `${(environment.logoRetention + (nrrWindow - environment.nrr)).toFixed(1)}%`]],
-      spark: kpis[3].spark.map((value) => Math.max(1, Math.round((value * nrrWindow) / 118.4))),
+      spark: points.map((_, index) => Math.max(1, Math.round(nrrWindow * (0.94 + 0.06 * Math.sin(index * 0.9 + rangeFactor * 5))))),
     },
   ];
 }
@@ -311,6 +309,43 @@ export function getWorkspacePlans(environmentKey: EnvironmentKey) {
     mrr,
     arr: mrr * 12,
     enterpriseAcv: scaled.find((plan) => plan.name === "Enterprise Scale")?.acv ?? 0,
+  };
+}
+
+const PLAN_GROWTH: Record<RangeKey, [number, number, number]> = {
+  "1H": [0.92, 1.06, 1.18],
+  "24H": [0.96, 1.03, 1.1],
+  "7D": [0.99, 1.01, 1.03],
+  "30D": [1, 1, 1],
+  Quarter: [1.05, 0.98, 0.9],
+  Custom: [1, 1, 1],
+};
+
+export function getWorkspacePlanRevenue(
+  environmentKey: EnvironmentKey,
+  range: RangeKey = "30D",
+  custom: CustomRange = DEFAULT_CUSTOM_RANGE,
+) {
+  const environment = getEnvironment(environmentKey);
+  const growth = PLAN_GROWTH[range] ?? [1, 1, 1];
+  const target = Math.max(1, Math.round(142850 * environment.factor * getRangeFactor(range, custom)));
+  const weighted = plans.map((plan, index) => ({
+    ...plan,
+    amount: Math.max(1, Math.round(plan.amount * environment.factor * growth[index])),
+    tenants: Math.max(1, Math.round(plan.tenants * environment.factor)),
+    acv: Math.round(plan.acv * environment.factor),
+  }));
+  const weightedTotal = Math.max(1, weighted.reduce((sum, plan) => sum + plan.amount, 0));
+  const scale = target / weightedTotal;
+  const rows = weighted.map((plan) => ({ ...plan, amount: Math.max(1, Math.round(plan.amount * scale)) }));
+  const total = rows.reduce((sum, plan) => sum + plan.amount, 0);
+  const withShare = rows.map((plan) => ({ ...plan, pct: Math.round((plan.amount / Math.max(1, total)) * 100) }));
+  return {
+    rows: withShare,
+    distribution: withShare.map((plan) => ({ name: plan.name, value: plan.amount, color: plan.color })),
+    total,
+    arr: total * 12,
+    enterpriseAcv: withShare.find((plan) => plan.name === "Enterprise Scale")?.acv ?? 0,
   };
 }
 
@@ -439,7 +474,30 @@ export function getWorkspaceFunnel(
   return eventFunnel.map((step) => ({ ...step, count: Math.max(1, Math.round(step.count * factor)) }));
 }
 
-export function getWorkspacePipelines(environmentKey: EnvironmentKey): Pipeline[] {
+function seeded(seed: number) {
+  const value = Math.sin(seed * 12.9898) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function pipelineTrend(pipeline: Pipeline, range: RangeKey, environment: EnvironmentMeta, custom: CustomRange) {
+  const rangeIndex = range === "Custom" ? 2 : ({ "1H": 0, "24H": 1, "7D": 2, "30D": 3, Quarter: 4 })[range];
+  const count = range === "1H" ? 12 : range === "24H" ? 12 : range === "7D" ? 14 : 16;
+  const base = Math.max(1, pipeline.throughput || Math.max(...pipeline.trend, 1)) * environment.factor;
+  const waves = range === "1H" ? 5 : range === "24H" ? 3 : range === "7D" ? 2 : range === "Quarter" ? 1.2 : 1.6;
+  const seed = [...pipeline.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) + rangeIndex * 17 + Math.round(getCustomDays(custom));
+  return Array.from({ length: count }, (_, index) => {
+    const t = index / (count - 1);
+    const wave = Math.sin(t * Math.PI * waves + seed * 0.31) * 0.16;
+    const drift = (t - 0.5) * (range === "Quarter" ? 0.3 : range === "1H" ? -0.12 : 0.12);
+    return Math.max(1, Math.round(base * (0.82 + wave + drift + (seeded(seed + index * 1.7) - 0.5) * 0.12)));
+  });
+}
+
+export function getWorkspacePipelines(
+  environmentKey: EnvironmentKey,
+  range: RangeKey = "30D",
+  custom: CustomRange = DEFAULT_CUSTOM_RANGE,
+): Pipeline[] {
   const environment = getEnvironment(environmentKey);
   const subset = environment.key === "production" ? pipelines : pipelines.slice(0, environment.key === "staging" ? 4 : 3);
   return subset.map((pipeline, index) => ({
@@ -449,7 +507,7 @@ export function getWorkspacePipelines(environmentKey: EnvironmentKey): Pipeline[
     p95: pipeline.p95 + (environment.key === "staging" ? 8 : environment.key === "sandbox" ? 16 : 0),
     errorRate: Math.round(pipeline.errorRate * (environment.key === "staging" ? 1.5 : environment.key === "sandbox" ? 2.2 : 1) * 1000) / 1000,
     status: environment.key === "sandbox" && index === 1 ? "degraded" : pipeline.status,
-    trend: pipeline.trend.map((value) => Math.max(1, Math.round(value * environment.factor * 4))),
+    trend: pipelineTrend(pipeline, range, environment, custom),
   }));
 }
 
@@ -523,6 +581,7 @@ export function getWorkspaceTicker(environmentKey: EnvironmentKey) {
     `0 critical incidents`,
   ];
 }
+
 
 
 
